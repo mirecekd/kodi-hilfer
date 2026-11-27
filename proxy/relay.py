@@ -1,0 +1,128 @@
+# proxy/relay.py
+"""HTTP/CONNECT proxy with a deep read-ahead buffer per connection.
+
+Kodi -> proxy (LAN) -> [SOCKS on dev] -> hosting. The proxy pulls from the hosting into a disk
+queue (see pipe.py), so a short Starlink dropout is hidden from the player. HTTPS stays
+end-to-end encrypted (plain CONNECT tunnel). GET /stats shows live state (stats.py).
+All settings come from config.py (defaults, env, flags); see `python3 relay.py --help`.
+"""
+import asyncio
+import ipaddress
+from urllib.parse import urlsplit
+
+import config
+import state
+from pipe import log, pipe
+from socks5 import open_via_socks
+
+CFG = {}      # set once by main() from config.load()
+ALLOW = []    # ip_network objects made from CFG["allow"]
+CHUNK = 65536
+active = 0
+seq = 0
+
+
+def reject(peer, why):
+    """Refused connections used to vanish silently; now they show up in the log and on /stats."""
+    log(peer, "REJECT", why)
+    state.event(0, "REJECT", f"{peer}: {why}"[:120])
+
+
+async def serve_stats(cw, path):
+    if CFG["stats"]:
+        import stats  # only needed when someone opens the page
+        status, ctype, body = stats.handle(path)
+    else:
+        status, ctype, body = 404, "text/plain; charset=utf-8", b"not found\n"
+    cw.write(f"HTTP/1.1 {status} X\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
+             f"Cache-Control: no-store\r\nConnection: close\r\n\r\n".encode() + body)
+    await cw.drain()
+
+
+async def handle(cr, cw):
+    global active, seq
+    peer = cw.get_extra_info("peername")[0]
+    if active >= CFG["max_conn"]:
+        reject(peer, f"proxy full ({active}/{CFG['max_conn']} connections)")
+        cw.close()
+        return
+    if not any(ipaddress.ip_address(peer) in n for n in ALLOW):
+        reject(peer, "client not in ALLOW")
+        cw.close()
+        return
+    active += 1
+    uw = None
+    cid = None
+    try:
+        try:
+            head = await asyncio.wait_for(cr.readuntil(b"\r\n\r\n"), 10)
+        except asyncio.IncompleteReadError:
+            return  # client connected and left without a request (browser preconnect), not an error
+        method, target, _ = head.split(b"\r\n", 1)[0].decode("latin1").split(" ", 2)
+        if method == "GET" and target.startswith("/"):  # a browser talking to the proxy itself
+            await serve_stats(cw, target)
+            return
+        if method == "CONNECT":
+            host, _, port = target.rpartition(":")
+        else:  # shortcut: plain http forwards only the first request of a connection, fine for Kodi
+            u = urlsplit(target)
+            host, port = u.hostname, u.port or 80
+        if CFG["ports"] is not None and int(port) not in CFG["ports"]:
+            reject(peer, f"port {port} not allowed ({host})")
+            cw.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
+            return
+        if CFG["socks"]:
+            sh, _, sp = CFG["socks"].rpartition(":")
+            ur, uw = await open_via_socks((sh, int(sp)), host, int(port), CFG["socks_user"], CFG["socks_pass"])
+        else:
+            ur, uw = await asyncio.wait_for(asyncio.open_connection(host, int(port)), 10)
+        if method == "CONNECT":
+            cw.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        else:
+            uw.write(head)
+        seq += 1
+        cid = seq
+        rec = state.open_conn(cid, peer, host, int(port), CFG["buf_mb"] << 20)
+        await pipe(cid, cr, cw, ur, uw, f"#{cid} {peer}>{host}:{port}", rec, CFG)
+    except (OSError, ValueError, TimeoutError, asyncio.IncompleteReadError) as e:  # TimeoutError is an OSError subclass on 3.11+, kept explicit
+        log(peer, "error", repr(e))
+        state.event(cid or 0, "ERROR", repr(e)[:120])
+    finally:
+        active -= 1
+        if cid:
+            state.close_conn(cid)
+        cw.close()
+        if uw:
+            uw.close()
+
+
+async def main(cfg):
+    global CFG, ALLOW
+    CFG = cfg
+    try:
+        ALLOW = [ipaddress.ip_network(n) for n in cfg["allow"]]
+    except ValueError as e:
+        raise SystemExit(f"bad value for ALLOW: {e}") from e
+    # bind None = all interfaces (needed inside the container); access is limited by the allow list
+    srv = await asyncio.start_server(handle, cfg["bind"], cfg["port"], limit=CHUNK)
+    rate = f"{cfg['rate_mbit']:g}Mbit/s" if cfg["rate_mbit"] > 0 else "unlimited"
+    log(f"listening :{cfg['port']} buf={cfg['buf_mb']}MB(disk) lazy={cfg['lazy_mb']}MB/{cfg['lazy_sec']:g}s "
+        f"socks={cfg['socks'] or 'no'} rate={rate} stats={'on' if cfg['stats'] else 'off'} "
+        f"allow={[str(n) for n in ALLOW]}")
+    if cfg["stats"]:
+        import stats  # only needed when stats are enabled
+        stats.set_lang(cfg["ui_lang"])
+    async with srv:
+        sampler = None
+        if cfg["sysinfo"]:
+            import sysinfo
+            sampler = asyncio.ensure_future(sysinfo.run(cfg["qdir"] or "/"))  # load numbers for /stats
+        try:
+            await srv.serve_forever()
+        finally:
+            if sampler:
+                sampler.cancel()
+
+
+if __name__ == "__main__":
+    asyncio.run(main(config.load()))
