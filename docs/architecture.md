@@ -1,0 +1,77 @@
+# Architecture
+
+This page explains how one connection flows through kodi-hilfer and how the verdicts on the stats page are decided. The code lives in `proxy/`; settings are defined in `proxy/config.py`.
+
+## Modules
+
+| File | Role |
+| --- | --- |
+| `relay.py` | Accepts clients, checks the allow list and the port list, parses the proxy request, opens the upstream connection, serves `/stats`. |
+| `pipe.py` | One proxied connection: client, disk queue and upstream, with live statistics. |
+| `diskq.py` | The per-connection queue file on disk. |
+| `socks5.py` | Minimal SOCKS5 client used when `SOCKS` is set. |
+| `state.py` | Live state shared with the stats page (open and closed connections, events). |
+| `stats.py`, `page.html` | Verdict logic, `/stats.json` and the HTML page. |
+| `sysinfo.py` | CPU and memory sampling of the proxy and the host. |
+| `config.py` | All settings (flag, environment variable, default). |
+
+## How a connection flows
+
+1. Kodi sends a proxy request: `CONNECT host:443` for HTTPS, or a plain `GET http://host/...` for HTTP. A plain `GET /stats` aimed at the proxy itself is answered with the stats page.
+2. The client IP must be inside one of the `ALLOW` networks and the target port must be allowed by `PORTS`. Otherwise the proxy answers 403, logs a REJECT and adds an event. More than `MAX_CONN` simultaneous connections are refused too.
+3. The proxy opens the upstream connection: directly, or through the SOCKS5 server from `SOCKS` (with `SOCKS_USER` and `SOCKS_PASS`).
+4. For a CONNECT tunnel the proxy answers `200` and from then on only copies bytes. HTTPS content is never decrypted.
+5. Four small tasks then run for the connection:
+   - client to upstream: requests are forwarded as they are;
+   - upstream to queue: data is read from the hosting service and written into the disk queue;
+   - queue to client: data is delivered to Kodi at the speed Kodi reads;
+   - sampler: once per second it records the upstream speed, the client speed and the queue size (used by the graphs and the log lines).
+6. When the client closes, everything is cancelled, the queue file is removed and the connection moves to the list of closed connections.
+
+## The queue
+
+The queue is a file in `QDIR` (the system temp dir if empty) with a fixed capacity of `BUF_MB`. The upstream side writes into it, the client side reads from it. When the queue is full the upstream read waits, so the proxy never reads more than `BUF_MB` ahead of the player. When the line stalls, the player drains the queue instead of stalling.
+
+Read-ahead is limited to `RATE_MBIT` (0 = unlimited). This keeps one stream from taking the whole line.
+
+## Lazy start
+
+A Kodi seek opens dozens of short probe connections (headers, index) that read 1-2 MB each and leave. Pre-reading 100 MB or more for each of them wastes the line and delays the real stream.
+
+While a connection is lazy, the upstream is read only as fast as the client takes data, never more than 2 MB beyond what the client has taken. A connection leaves lazy mode when both conditions are true:
+
+- the client has taken at least `LAZY_MB` megabytes, and
+- the connection is at least `LAZY_SEC` seconds old.
+
+Both are needed: the kernel send buffer hides how much a client really took, and seek probes live about 2 seconds or less. After that, read-ahead runs at `RATE_MBIT` into the queue. With `LAZY=false` every connection reads ahead from the start.
+
+## Events
+
+The stats page keeps the last events (OPEN, CLOSE, GAP, EMPTY, REJECT, ERROR):
+
+- GAP: the upstream was silent for more than 1 second after the first megabyte. The source or the path stalled.
+- EMPTY: the client caught up with the queue after it had been at least 5 MB full. This is when playback stutters.
+- REJECT: a client or port was refused.
+
+## Verdict rules
+
+The numbers below are the constants at the top of `proxy/stats.py`. Speeds are averages over the last 5 one-second samples; "up" is the speed from the hosting service into the queue, "down" is the speed from the queue to Kodi.
+
+Per connection, checked in this order:
+
+| Order | Condition | State |
+| --- | --- | --- |
+| 1 | down < 0.5 Mbit/s (`PLAY_MBIT`) | `lazy` if the connection is still lazy, else `idle` (nobody is reading) |
+| 2 | queue at least 90 % full (`CLIENT_FILL_PCT`) and down < 0.5 x up (`CLIENT_SLOW_RATIO`) | `client` (Kodi reads slowly, the network is not the problem) |
+| 3 | buffered time >= 30 s (`BUFFER_OK_S`) | `ok` |
+| 4 | buffered time >= 5 s (`BUFFER_LOW_S`) | `buffer_low` |
+| 5 | a GAP in the last 60 s (`GAP_WINDOW_S`), or up <= 1.1 x down (`UPSTREAM_RATIO`) | `upstream` (source or path cannot keep up) |
+| 6 | otherwise | `buffer_low` |
+
+Buffered time is the queue size divided by the current down rate, so it means "seconds of video that are waiting in the queue".
+
+The overall verdict is the worst state among the connections that are being played, with the ranking `ok` < `client` < `buffer_low` < `upstream`. If no connection is being played, the verdict is "no playback". `lazy` and `idle` connections do not count.
+
+Closed connections that lived shorter than 3 seconds (`SHORT_CONN_S`) are marked as short; these are the seek probes. The totals show how many megabytes were read from upstream, how many were delivered, and how many were wasted (read but never delivered).
+
+The verdict texts and page labels are English by default. Set `UI_LANG=cs` (or open `/stats?lang=cs`) for Czech. Log lines and the event list are always English.
