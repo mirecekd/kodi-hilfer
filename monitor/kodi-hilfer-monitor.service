@@ -1,0 +1,22 @@
+# monitor/kodi-hilfer-monitor.service
+# Install: copy monitor.sh and report.sh to /opt/kodi-hilfer/monitor/ (or edit ExecStart),
+# copy monitor.env.example to /etc/kodi-hilfer/monitor.env and set KH_SERVER.
+[Unit]
+Description=kodi-hilfer line stability monitor (iperf3 + ping client)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/kodi-hilfer/monitor.env
+# StateDirectory creates /var/lib/kodi-hilfer; logs go to /var/lib/kodi-hilfer/logs unless KH_LOGDIR is set.
+StateDirectory=kodi-hilfer
+WorkingDirectory=/var/lib/kodi-hilfer
+ExecStart=/opt/kodi-hilfer/monitor/monitor.sh
+Restart=on-failure
+RestartSec=10
+# systemd stops the whole control group; monitor.sh also stops its children on SIGTERM.
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

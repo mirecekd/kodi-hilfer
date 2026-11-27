@@ -1,0 +1,13 @@
+# monitor/iperf3-server.service
+[Unit]
+Description=iperf3 server for kodi-hilfer line monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/iperf3 -s -p 5201
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
