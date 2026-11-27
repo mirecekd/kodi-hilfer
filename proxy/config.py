@@ -34,6 +34,7 @@ SETTINGS = [
     ("tls_socks", str, "", "SOCKS user:password for the server behind the TLS tunnel, empty = the server needs none"),
     ("buf_mb", int, 1024, "queue size per connection in MB (on disk)"),
     ("qdir", str, "", "directory for the queue files, empty = system temp dir"),
+    ("queue_mode", str, "disk", "disk = first 8 MB in RAM, the rest on disk; ram = everything in RAM, nothing is ever written to disk (BUF_MB is then RAM per connection)"),
     ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
     ("lazy", bool, True, "lazy start: no read-ahead for short Kodi seek probes"),
     ("lazy_mb", int, 2, "lazy start: client must take this many MB ..."),
@@ -91,6 +92,8 @@ def load(argv=None, environ=None):
             raise SystemExit("use only one of SOCKS, SSH_HOST and TLS_HOST")
     if out["ui_lang"] not in ("en", "cs"):
         raise SystemExit(f"bad value for UI_LANG: {out['ui_lang']!r} (use en or cs)")
+    if out["queue_mode"] not in ("disk", "ram"):
+        raise SystemExit(f"bad value for QUEUE_MODE: {out['queue_mode']!r} (use disk or ram)")
     out["qdir"] = out["qdir"] or None
     out["bind"] = out["bind"] or None
     return out

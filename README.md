@@ -121,6 +121,7 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--tls-socks` | `TLS_SOCKS` | empty (no authentication) | SOCKS `user:password` for the server behind the TLS tunnel. Empty means the server needs none. |
 | `--buf-mb` | `BUF_MB` | `1024` | Queue size per connection in MB, stored on disk. |
 | `--qdir` | `QDIR` | empty (system temp dir) | Directory for the queue files. |
+| `--queue-mode` | `QUEUE_MODE` | `disk` | `disk`: the first 8 MB of each queue stay in RAM, the rest goes to disk. `ram`: the whole queue stays in RAM and nothing is ever written to disk; `BUF_MB` is then RAM per connection and a full queue slows the upstream read down instead of spilling. |
 | `--rate-mbit` | `RATE_MBIT` | `150.0` | Read-ahead speed limit from upstream in Mbit/s, 0 = unlimited. |
 | `--lazy` | `LAZY` | `true` | Lazy start: no read-ahead for short Kodi seek probes. |
 | `--lazy-mb` | `LAZY_MB` | `2` | Lazy start: the client must take this many MB ... |

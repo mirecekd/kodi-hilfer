@@ -36,7 +36,7 @@ The queue covers `BUF_MB * 8 / bitrate` seconds of video. Examples for 1024 MB:
 
 The queue only fills as fast as the upstream delivers, so after a stall it needs time to fill again. A bigger queue does not help if the upstream is slower than the bitrate for longer than the queue lasts.
 
-Queue files live on disk, so put `QDIR` on a volume with enough free space and, ideally, not on an SD card that you want to keep alive.
+Queue files live on disk, so put `QDIR` on a volume with enough free space and, ideally, not on an SD card that you want to keep alive. On a device with an SD card and plenty of RAM set `QUEUE_MODE=ram` instead: the queue then never touches the disk (size `BUF_MB` times `MAX_CONN` against the free RAM, for example `BUF_MB=512` and a few active streams).
 
 ## Using a SOCKS exit
 

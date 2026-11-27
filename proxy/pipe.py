@@ -11,7 +11,7 @@ import asyncio
 import time
 
 import state
-from diskq import CHUNK, DiskQueue
+from diskq import CHUNK, HEAD, DiskQueue
 
 LAZY_AHEAD = 2 << 20  # while lazy, never read more than this beyond what the client took
 
@@ -28,7 +28,9 @@ def maybe_unlock(rec, cfg):
 
 
 async def pipe(cid, cr, cw, ur, uw, tag, rec, cfg):
-    q = DiskQueue(cfg["buf_mb"] << 20, cfg["qdir"])
+    # ram mode: the head is as big as the whole queue, so DiskQueue never opens a file
+    cap = cfg["buf_mb"] << 20
+    q = DiskQueue(cap, cfg["qdir"], head=cap if cfg["queue_mode"] == "ram" else HEAD)
     rate = cfg["rate_mbit"] * 1e6 / 8  # bytes/s from upstream, 0 = unlimited
     rec["lazy"] = cfg["lazy"]
     rec["cap"] = q.cap

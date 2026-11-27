@@ -83,6 +83,21 @@ async def main():
             got += await q.get()
         assert got == b"".join(items), "order broken at the RAM/disk boundary"
         q.close()
+        # 5) ram mode (head = cap): a slow consumer fills the whole queue, the file is never created, content intact,
+        #    and a full queue blocks put() until the consumer takes data (back-pressure instead of spilling)
+        cap = 4 << 20
+        assert await pump(src, cap, cap, 262144, True, d) is False, "ram mode touched the disk"
+        q = diskq.DiskQueue(cap, d, head=cap)
+        for _ in range(cap // 262144):
+            await q.put(b"r" * 262144)
+        blocked = asyncio.ensure_future(q.put(b"s" * 262144))
+        await asyncio.sleep(0.2)
+        assert not blocked.done(), "put() did not block on a full RAM queue"
+        assert q.fd is None, "file created on a full RAM queue"
+        await q.get()
+        await asyncio.wait_for(blocked, 2)
+        assert q.fd is None
+        q.close()
     print("PASS")
 
 
