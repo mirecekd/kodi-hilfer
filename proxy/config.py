@@ -27,6 +27,11 @@ SETTINGS = [
     ("ssh_known_hosts", str, "", "path to a known_hosts file with the server key, required (no trust on first use)"),
     ("ssh_socks", str, "127.0.0.1:1080", "host:port of the SOCKS5 server as seen from the SSH host"),
     ("ssh_keepalive", int, 15, "SSH keepalive interval in seconds, a dead tunnel is dropped after 3 misses"),
+    ("tls_host", str, "", "reach the SOCKS server through a mutual-TLS tunnel (stunnel) to host:port, empty = no TLS tunnel"),
+    ("tls_cert", str, "", "client certificate file (PEM) for the TLS tunnel"),
+    ("tls_key", str, "", "private key file (PEM) of that client certificate (mounted read-only into the container)"),
+    ("tls_ca", str, "", "CA certificate file (PEM) that must have signed the server certificate, required"),
+    ("tls_socks", str, "", "SOCKS user:password for the server behind the TLS tunnel, empty = the server needs none"),
     ("buf_mb", int, 1024, "queue size per connection in MB (on disk)"),
     ("qdir", str, "", "directory for the queue files, empty = system temp dir"),
     ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
@@ -77,6 +82,13 @@ def load(argv=None, environ=None):
         raise SystemExit("SSH_HOST needs SSH_USER, SSH_KEY and SSH_KNOWN_HOSTS")
     if out["ssh_host"] and out["socks"]:
         raise SystemExit("use either SOCKS (direct) or SSH_HOST (through a tunnel), not both")
+    if out["tls_host"]:
+        if not (out["tls_cert"] and out["tls_key"] and out["tls_ca"]):
+            raise SystemExit("TLS_HOST needs TLS_CERT, TLS_KEY and TLS_CA")
+        if ":" not in out["tls_host"]:
+            raise SystemExit("TLS_HOST must look like host:port")
+        if out["socks"] or out["ssh_host"]:
+            raise SystemExit("use only one of SOCKS, SSH_HOST and TLS_HOST")
     if out["ui_lang"] not in ("en", "cs"):
         raise SystemExit(f"bad value for UI_LANG: {out['ui_lang']!r} (use en or cs)")
     out["qdir"] = out["qdir"] or None

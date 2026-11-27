@@ -39,7 +39,7 @@ FAKE = textwrap.dedent('''\
         c, _ = srv.accept(); threading.Thread(target=serve, args=(c,), daemon=True).start()
 ''')
 
-CFG = {"ssh_host": "ssh.example.com", "ssh_port": 2222, "ssh_user": "tun", "ssh_key": "/k/id", "ssh_socks": "127.0.0.1:1080",
+CFG = {"tls_host": "", "ssh_host": "ssh.example.com", "ssh_port": 2222, "ssh_user": "tun", "ssh_key": "/k/id", "ssh_socks": "127.0.0.1:1080",
        "ssh_known_hosts": "/k/kh", "ssh_keepalive": 15, "socks_user": "", "socks_pass": ""}
 
 
@@ -60,7 +60,7 @@ async def main():
         os.environ["FAKE_ARGS"], os.environ["FAKE_MODE"] = os.path.join(d, "args"), os.path.join(d, "mode")
         open(os.environ["FAKE_MODE"], "w").write("ok")
         logs = []
-        tun = tunnel.Tunnel(CFG, lambda *a: logs.append(" ".join(map(str, a))), ssh_bin=fake)
+        tun = tunnel.Tunnel(CFG, lambda *a: logs.append(" ".join(map(str, a))), bin=fake)
 
         # command line: mandatory host key checking, batch mode, forward to the far SOCKS address
         cmd = tunnel.ssh_command(CFG, 4242)
