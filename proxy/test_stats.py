@@ -128,4 +128,15 @@ for p in ("/stats", "/"):
 assert stats.handle("/stats?x=1")[0] == 200
 assert stats.handle("/nope")[0] == 404
 assert stats.handle("/stats.json/x")[0] == 404
+
+# the tunnel status (including its kind) is passed through unchanged
+class FakeTunnel:
+    def status(self):
+        return {"kind": "tls", "host": "tls.example.com", "connected": True, "since": 1.0, "restarts": 0, "last_error": ""}
+
+reset()
+state.tunnel = FakeTunnel()
+assert stats.snapshot()["tunnel"] == FakeTunnel().status()
+state.tunnel = None
+assert stats.snapshot()["tunnel"] is None
 print("PASS")
