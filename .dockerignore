@@ -1,0 +1,19 @@
+# .dockerignore
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.git/
+.github/
+docs/
+monitor/
+queue/
+logs/
+memory-bank/
+*.log
+.env
+*.env
+.diskstation
+.socks
+.hex
+test_*.py
