@@ -1,0 +1,33 @@
+# docker-compose.yml
+# Usage:
+#   cp .env.example .env && chmod 600 .env
+#   mkdir -p queue && chown 65534 queue
+#   docker compose up -d --build
+# The container runs as user "nobody" (uid 65534), so the queue
+# directory must be writable by it.
+services:
+  kodi-hilfer:
+    build: ./proxy
+    container_name: kodi-hilfer
+    env_file: .env
+    environment:
+      QDIR: /q
+    ports:
+      - "${PORT:-3128}:${PORT:-3128}"
+    # Alternative to "ports": network_mode: host. Then remove "ports";
+    # PORT in .env is the listen port.
+    volumes:
+      - ./queue:/q
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os, socket;
+          socket.create_connection(
+          ('127.0.0.1', int(os.environ.get('PORT', '3128'))), 3).close()
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,10 @@
+# proxy/Dockerfile
+FROM python:3.12-alpine
+COPY config.py relay.py pipe.py state.py stats.py sysinfo.py diskq.py socks5.py page.html /
+RUN mkdir /q && chown nobody /q
+ENV QDIR=/q
+VOLUME /q
+USER nobody
+EXPOSE 3128
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD ["python", "-c", "import os, socket, urllib.request as u; p = int(os.environ.get('PORT', '3128')); on = os.environ.get('STATS', '1').strip().lower() in ('1', 'true', 'yes', 'on'); u.urlopen(f'http://127.0.0.1:{p}/stats.json', timeout=4).read() if on else socket.create_connection(('127.0.0.1', p), 4).close()"]
+CMD ["python", "-u", "/relay.py"]
