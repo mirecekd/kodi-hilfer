@@ -8,9 +8,9 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 | --- | --- |
 | `relay.py` | Accepts clients, checks the allow list and the port list, parses the proxy request, opens the upstream connection, serves `/stats`. |
 | `pipe.py` | One proxied connection: client, disk queue and upstream, with live statistics. |
-| `diskq.py` | The per-connection queue file on disk. |
-| `socks5.py` | Minimal SOCKS5 client used when `SOCKS` or `SSH_HOST` is set. |
-| `tunnel.py` | Starts and supervises the `ssh` child process of the optional SSH tunnel. |
+| `diskq.py` | The per-connection queue: a small RAM head (8 MB) in front of a queue file on disk. |
+| `socks5.py` | Minimal SOCKS5 client used when `SOCKS`, `SSH_HOST` or `TLS_HOST` is set. |
+| `tunnel.py` | Starts and supervises the child process of the optional tunnel: `ssh` (SSH tunnel) or `stunnel` (mutual-TLS tunnel). |
 | `state.py` | Live state shared with the stats page (open and closed connections, events). |
 | `stats.py`, `page.html` | Verdict logic, `/stats.json` and the HTML page. |
 | `sysinfo.py` | CPU and memory sampling of the proxy and the host. |
@@ -51,6 +51,30 @@ The tunnel supervisor (`tunnel.py`) runs the system `ssh` client as a child proc
 - Host key: checking is mandatory, the known_hosts file comes from the user.
 
 The Docker image contains `openssh-client`; the proxy has no Python dependency for this. Setup steps are in the [README](../README.md#ssh-tunnel-to-the-socks-server).
+
+## Mutual-TLS tunnel
+
+With `TLS_HOST` set, the SOCKS5 server is reached through a mutual-TLS tunnel made by `stunnel`. Both sides present a certificate signed by the same private CA, so no password crosses the wire and only holders of a client certificate can connect. The SOCKS5 server listens on `127.0.0.1` of the cloud machine only.
+
+```text
+Kodi -> proxy ==TLS==> stunnel (server) -> SOCKS5 server on 127.0.0.1 -> hosting service
+```
+
+`tunnel.py` supervises it the same way as the SSH tunnel:
+
+- Command: `stunnel` in the foreground with a generated configuration file in a private temporary directory (mode 0600, removed on exit). It listens on `127.0.0.1:<random free port>` in client mode and connects to `TLS_HOST` with `TLS_CERT`, `TLS_KEY` and `CAfile = TLS_CA`. The server certificate must verify against that CA and must match the host name or IP of `TLS_HOST`. The minimum protocol is TLS 1.2.
+- Supervision: restart with a back-off of 1, 2, 5, 10 and 30 seconds. The tunnel kind (`ssh` or `tls`), its state and the last `stunnel` error are shown on the stats page.
+- Use: every proxied connection opens its own SOCKS5 session to the local port, with `TLS_SOCKS` (`user:password`) when it is set and without authentication otherwise.
+
+The Docker image contains `stunnel`. Only one of `SOCKS`, `SSH_HOST` and `TLS_HOST` can be set. Setup steps, including `tools/make-tls-certs.sh` for the certificates, are in the [README](../README.md#mutual-tls-tunnel-stunnel).
+
+The three ways to reach the SOCKS server compared:
+
+```text
+direct:  Kodi -> proxy ------ SOCKS5, password in clear text -----> SOCKS5 server (public port)
+ssh:     Kodi -> proxy ==ssh==> sshd -> SOCKS5 server on 127.0.0.1
+tls:     Kodi -> proxy ==TLS==> stunnel (server) -> SOCKS5 server on 127.0.0.1
+```
 
 ## Lazy start
 

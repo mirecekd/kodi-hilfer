@@ -18,6 +18,8 @@ All settings are described in the [README](../README.md#configuration). This pag
 | REJECT events for your own device | Client not in `ALLOW` | Add its network to `ALLOW`. |
 | The SOCKS server must not be open to the internet | A public SOCKS port is scanned and can be abused | Bind the SOCKS server to `127.0.0.1` and set `SSH_HOST` (and the other `SSH_` settings) instead of `SOCKS`. Only the SSH port is then open. See [the SSH tunnel](../README.md#ssh-tunnel-to-the-socks-server). |
 | Your home IP changes, so a firewall rule for the SOCKS port keeps breaking | The firewall allows one fixed source address | Use the SSH tunnel: authentication is the key, so no source IP rule is needed. |
+| SOCKS password must not travel in clear text, and a key-based login is not wanted | Plain SOCKS5 sends user name and password unencrypted, a sniffer on the path sees them | Use the mutual-TLS tunnel: bind the SOCKS server to `127.0.0.1`, run stunnel in front of it and set `TLS_HOST`, `TLS_CERT`, `TLS_KEY` and `TLS_CA` instead of `SOCKS`. See [the TLS tunnel](../README.md#mutual-tls-tunnel-stunnel). |
+| Tunnel state is "down" with a certificate error on `/stats` | Expired or wrong certificate, `TLS_CA` does not match the server, or `TLS_HOST` differs from the name in the server certificate | Check the dates with `openssl x509 -noout -dates -in client.crt`, re-issue with `tools/make-tls-certs.sh`, and connect with the exact name or IP that is in the certificate. |
 | Disk fills up | Queue files, `BUF_MB` times active connections | Lower `BUF_MB` or `MAX_CONN`, or point `QDIR` to a bigger volume. |
 | Proxy uses much CPU on a small NAS | Per-second sampling, high rate, slow CPU | Set `SYSINFO=false`, lower `RATE_MBIT`, or set `LOG_EVERY=0`. |
 | Log is too noisy | `LOG_EVERY` is small | Raise `LOG_EVERY` or set 0. |
@@ -48,6 +50,14 @@ Queue files live on disk, so put `QDIR` on a volume with enough free space and, 
 - Encryption and a TCP stream inside a TCP stream cost CPU. On a small NAS (2 cores) watch the CPU on `/stats` after you switch. The author measured about 2.7 times the CPU for an SSH library variant, which is why the system `ssh` client is used. Yours will differ.
 - Keep `SSH_KEEPALIVE` at 15 or lower on a line with handovers such as Starlink: a dead tunnel is detected after 3 missed answers and then restarted.
 - If new connections fail, look at the tunnel state and the last `ssh` error on `/stats`.
+
+## Using the mutual-TLS tunnel
+
+- The tunnel replaces `SOCKS` and `SSH_HOST`: use `TLS_HOST` with a SOCKS server that listens on `127.0.0.1` of the cloud machine and a stunnel in front of it. Only one of the three can be set.
+- There is no password on the wire. `TLS_SOCKS` is only needed when the SOCKS server behind the tunnel asks for one.
+- Like the SSH tunnel it is encryption plus TCP inside TCP. Watch the CPU on `/stats` after you switch; the author has not measured the TLS variant yet.
+- Certificates expire (2 years with `tools/make-tls-certs.sh`). Put the date in your calendar.
+- If new connections fail, look at the tunnel kind, state and the last `stunnel` error on `/stats`.
 
 ## Choosing RATE_MBIT
 

@@ -9,6 +9,10 @@
 # and SSH_KNOWN_HOSTS in .env and enable the commented volume line below
 # (README: "SSH tunnel to the SOCKS server"). The key file must be owned
 # by uid 65534 with mode 0400.
+# Optional mutual-TLS tunnel (stunnel): set TLS_HOST, TLS_CERT, TLS_KEY and
+# TLS_CA in .env and enable the second commented volume line below
+# (README: "Mutual-TLS tunnel (stunnel)"). The key file must be owned by
+# uid 65534 with mode 0400. Use only one of SOCKS, SSH_HOST and TLS_HOST.
 services:
   kodi-hilfer:
     build: ./proxy
@@ -22,6 +26,12 @@ services:
       # SSH_USER: kodi-tunnel
       # SSH_KEY: /ssh/id_ed25519
       # SSH_KNOWN_HOSTS: /ssh/known_hosts
+      # Mutual-TLS tunnel (optional); leave SOCKS and SSH_HOST empty then.
+      # TLS_HOST: tls.example.com:8443
+      # TLS_CERT: /tls/client.crt
+      # TLS_KEY: /tls/client.key
+      # TLS_CA: /tls/ca.crt
+      # TLS_SOCKS: kodi:change-me
     ports:
       - "${PORT:-3128}:${PORT:-3128}"
     # Alternative to "ports": network_mode: host. Then remove "ports";
@@ -30,6 +40,9 @@ services:
       - ./queue:/q
       # SSH tunnel (optional): directory with the key and known_hosts.
       # - /srv/kodi-hilfer/ssh:/ssh:ro
+      # Mutual-TLS tunnel (optional): directory with client.crt,
+      # client.key and ca.crt.
+      # - /srv/kodi-hilfer/tls:/tls:ro
     restart: unless-stopped
     healthcheck:
       test:

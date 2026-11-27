@@ -3,6 +3,32 @@
 Versions use the format `YYYYMMDD.X` (date plus a counter for that day). Each version lists
 changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 
+## 20261127.4
+
+### Changed
+
+- The per-connection queue keeps the first 8 MB in RAM and writes to disk only the overflow, so a player that keeps up never touches the disk.
+- Chunk size raised from 64 kB to 256 kB. On the author's 2-core NAS the proxy process dropped from about 52 percent to about 17 percent of one core at roughly 100 Mbit/s (measured with a benchmark in `tools/bench_relay.py`); the profile showed that thread hops and asyncio callbacks per chunk dominated, not the disk.
+- The stats page shows durations as days, hours and minutes instead of raw seconds.
+
+### Fixed
+
+- A waiting reader is now woken when data lands in the RAM head (without this the proxy could stall).
+
+### New
+
+- `tools/bench_relay.py`: a reproducible CPU benchmark of the data path (fast and slow client).
+- `proxy/test_diskq.py`: content, order and wake-up tests for the queue.
+
+## 20261127.3
+
+### New
+
+- Optional mutual-TLS tunnel to the SOCKS server (`TLS_HOST`, `TLS_CERT`, `TLS_KEY`, `TLS_CA`, `TLS_SOCKS`). The proxy supervises a system `stunnel` client and restarts it with a back-off. No SOCKS password crosses the wire and only holders of a client certificate can connect. The Docker image now contains `stunnel`.
+- `tools/make-tls-certs.sh` creates a private CA, a server certificate and a client certificate with `openssl`.
+- `TLS_HOST` cannot be combined with `SOCKS` or `SSH_HOST`.
+- The tunnel status on the stats page shows the kind of the tunnel (`ssh` or `tls`).
+
 ## 20261127.2
 
 ### New

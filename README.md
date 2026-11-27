@@ -114,6 +114,11 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--ssh-known-hosts` | `SSH_KNOWN_HOSTS` | empty | Path to a known_hosts file with the server key. Required, there is no trust on first use. |
 | `--ssh-socks` | `SSH_SOCKS` | `127.0.0.1:1080` | `host:port` of the SOCKS5 server as seen from the SSH host. |
 | `--ssh-keepalive` | `SSH_KEEPALIVE` | `15` | SSH keepalive interval in seconds. A dead tunnel is dropped after 3 missed answers. |
+| `--tls-host` | `TLS_HOST` | empty (no TLS tunnel) | Reach the SOCKS server through a mutual-TLS tunnel (stunnel) to `host:port`. Cannot be combined with `SOCKS` or `SSH_HOST`. Needs `TLS_CERT`, `TLS_KEY` and `TLS_CA`. |
+| `--tls-cert` | `TLS_CERT` | empty | Client certificate file (PEM) for the TLS tunnel. |
+| `--tls-key` | `TLS_KEY` | empty | Private key file (PEM) of that client certificate (mounted read-only into the container). |
+| `--tls-ca` | `TLS_CA` | empty | CA certificate file (PEM) that must have signed the server certificate. Required. |
+| `--tls-socks` | `TLS_SOCKS` | empty (no authentication) | SOCKS `user:password` for the server behind the TLS tunnel. Empty means the server needs none. |
 | `--buf-mb` | `BUF_MB` | `1024` | Queue size per connection in MB, stored on disk. |
 | `--qdir` | `QDIR` | empty (system temp dir) | Directory for the queue files. |
 | `--rate-mbit` | `RATE_MBIT` | `150.0` | Read-ahead speed limit from upstream in Mbit/s, 0 = unlimited. |
@@ -239,6 +244,101 @@ Limits:
 - TCP inside TCP: a loss burst on the line can be amplified, because the tunnel and the stream inside it both retransmit.
 - While the tunnel is dead, new connections fail until it is back. The stats page shows the state of the tunnel and the last `ssh` error.
 
+## Mutual-TLS tunnel (stunnel)
+
+The plain SOCKS5 user name and password travel in clear text, so anyone who can sniff the path between your home and the cloud machine sees them. The SSH tunnel fixes that with a key. Mutual TLS is the other way: the proxy and the server both present a certificate signed by your own private CA. There is no password on the wire to steal, and only holders of a client certificate can even connect to the port. The proxy runs `stunnel` in client mode; on the cloud machine another `stunnel` terminates TLS and hands the stream to a SOCKS server that listens on `127.0.0.1` only.
+
+```text
++------+  HTTP proxy   +-----------------+    TLS     +----------------+  127.0.0.1  +---------------+      +---------+
+| Kodi | ------------> |   kodi-hilfer   | =========> | stunnel        | ----------> | SOCKS5 server | ---> | hosting |
++------+  (LAN :3128)  | disk queue per  | (TCP :port)| (server, mTLS) |  :1080 only | (BBR)         |      | service |
+                       | connection      |            +----------------+             +---------------+      +---------+
+                       +-----------------+
+```
+
+### Certificates
+
+`tools/make-tls-certs.sh` creates a private CA, a server certificate and a client certificate with `openssl`. Run it on a trusted machine and never inside a git work tree (the script refuses to):
+
+```bash
+tools/make-tls-certs.sh ~/kodi-hilfer-pki tls.example.com kodi-proxy
+```
+
+The arguments are the output directory, the name or IP address the proxy connects to (it goes into the certificate as subject alternative name) and, optionally, the name of the client certificate (default `kodi-proxy`). The script never overwrites an existing `ca.key`. Keys are EC prime256v1 without a passphrase, mode 0600; the CA is valid for 10 years, the server and client certificates for 2 years. Distribute the files like this:
+
+| Side | Files | Used as |
+| --- | --- | --- |
+| Client (kodi-hilfer) | `client.crt`, `client.key`, `ca.crt` | `TLS_CERT`, `TLS_KEY`, `TLS_CA` |
+| Server (stunnel) | `server.crt`, `server.key`, `ca.crt` | `cert`, `key`, `CAfile` (the CA verifies the clients) |
+| Offline | `ca.key` | Only to issue new certificates. Never copy it to a server. |
+
+### Server side
+
+1. Run a SOCKS server bound to `127.0.0.1` only, for example port 1080 (see the dante sketch in the SSH section). With the TLS tunnel the SOCKS password is optional: the certificate already decides who can connect.
+
+2. Install `stunnel` and create `/etc/stunnel/kodi-hilfer.conf` (use your own port instead of 8443):
+
+   ```text
+   [kodi-hilfer]
+   accept = 0.0.0.0:8443
+   connect = 127.0.0.1:1080
+   cert = /etc/stunnel/server.crt
+   key = /etc/stunnel/server.key
+   CAfile = /etc/stunnel/ca.crt
+   verifyChain = yes
+   requireCert = yes
+   sslVersionMin = TLSv1.2
+   ```
+
+   `requireCert = yes` together with `verifyChain = yes` makes stunnel drop every client that has no certificate signed by your CA. Keep `server.key` readable by the stunnel user only.
+
+3. In the cloud firewall open only the TLS port, restricted to the address block of your internet provider. The SOCKS port needs no rule because it listens on loopback.
+
+### Client side
+
+Put `client.crt`, `client.key` and `ca.crt` into one directory, for example `/srv/kodi-hilfer/tls`. The container runs as user `nobody` (uid 65534), so the key file must be owned by uid 65534 with mode 0400 and the directory must be 0711:
+
+```bash
+install -d -m 0711 /srv/kodi-hilfer/tls
+install -o 65534 -g 65534 -m 0400 client.key /srv/kodi-hilfer/tls/client.key
+install -o 65534 -g 65534 -m 0444 client.crt /srv/kodi-hilfer/tls/client.crt
+install -o 65534 -g 65534 -m 0444 ca.crt /srv/kodi-hilfer/tls/ca.crt
+```
+
+Then start the proxy with the volume mounted read-only (the other options are the same as in [Quick start](#quick-start)):
+
+```bash
+docker run -d --name kodi-hilfer --restart unless-stopped \
+  --env-file .env -e QDIR=/q \
+  -v "$PWD/queue:/q" \
+  -v /srv/kodi-hilfer/tls:/tls:ro \
+  -e TLS_HOST=tls.example.com:8443 \
+  -e TLS_CERT=/tls/client.crt \
+  -e TLS_KEY=/tls/client.key \
+  -e TLS_CA=/tls/ca.crt \
+  -p 3128:3128 \
+  ghcr.io/OWNER/kodi-hilfer:latest
+```
+
+`TLS_SOCKS=user:password` is optional; set it only when the SOCKS server behind the tunnel asks for a password. Leave `SOCKS` and `SSH_HOST` empty: only one of `SOCKS`, `SSH_HOST` and `TLS_HOST` can be set. The same variables can go into `.env`, and `docker-compose.yml` has matching commented lines. The Docker image contains `stunnel`; without Docker you need the `stunnel` command on the `PATH`.
+
+### Limits
+
+- A stolen client key works until you revoke it. Revoking means removing the trust on the server: put a new CA on the server (re-issue the CA and all certificates) and restart stunnel. There is no revocation list in this setup.
+- Certificates expire. Write the expiry date (2 years after creation) into your calendar; an expired certificate stops the tunnel until you replace the files.
+- The server certificate is verified against `TLS_CA` and the host name or IP in `TLS_HOST`. If you connect to a different name than the one in the certificate, the handshake fails.
+- Like the SSH tunnel it is TCP inside TCP, and while the tunnel is down new connections fail until it is back. The stats page shows the tunnel kind, its state and the last `stunnel` error.
+
+### The three modes compared
+
+| Mode | Setting | Secret on the wire | Who can connect | Open port on the server |
+| --- | --- | --- | --- | --- |
+| Direct SOCKS | `SOCKS` | SOCKS password in clear text | Anyone who knows or sniffs the password | SOCKS port |
+| SSH tunnel | `SSH_HOST` | Nothing (key authentication) | Holders of the SSH key | SSH port |
+| Mutual TLS | `TLS_HOST` | Nothing (certificates) | Holders of a client certificate | TLS port |
+
+Observation from the author's setup: ssh costs roughly 30 percent more CPU than direct SOCKS on a 2-core NAS; TLS was not measured yet.
+
 ## Live stats page
 
 Open `http://<proxy-host>:3128/stats` (the page) or `/stats.json` (the same data as JSON). It shows:
@@ -261,6 +361,7 @@ The thresholds behind the verdicts are listed in [docs/architecture.md](docs/arc
 - Put SOCKS credentials in the env file (`.env`, mode 600) and never in command line flags, because flags are visible in the process list.
 - Firewall your SOCKS server so that only your own public IP can reach it.
 - Or do not expose the SOCKS server at all: bind it to `127.0.0.1` and use the [SSH tunnel](#ssh-tunnel-to-the-socks-server). Then only the SSH port is open, with key authentication and a pinned host key.
+- Or use the [mutual-TLS tunnel](#mutual-tls-tunnel-stunnel): no password on the wire, and only holders of a client certificate can connect to the open TLS port.
 - HTTPS is tunnelled with CONNECT and is never decrypted. The proxy only sees the target host name and the amount of data.
 - `/stats` has no authentication. Anyone in the `ALLOW` networks can read it; it shows host names of the streams being played.
 - Optionally restrict target ports with `PORTS=80,443`.
@@ -270,7 +371,7 @@ The thresholds behind the verdicts are listed in [docs/architecture.md](docs/arc
 - HTTPS is tunnelled, never decrypted, so the proxy cannot split a stream into parallel range requests. Speeding up a single slow connection is only possible by changing its path (the SOCKS exit).
 - Addons that fetch the video outside Kodi's proxy setting bypass the proxy (one such addon was seen). Check `/stats` to see whether the stream really passes through.
 - The queue hides dropouts only up to its size. A line that is down for longer than the buffered video lasts still stalls the player.
-- The queue is on disk and per connection; a slow disk can become the bottleneck.
+- The queue lives in RAM first (8 MB head) and only the overflow goes to disk, so a player that keeps up never touches the disk. When a lot is buffered, the disk part is per connection and a slow disk can become the bottleneck.
 
 ## Development
 
