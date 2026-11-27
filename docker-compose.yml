@@ -5,6 +5,10 @@
 #   docker compose up -d --build
 # The container runs as user "nobody" (uid 65534), so the queue
 # directory must be writable by it.
+# Optional SSH tunnel to the SOCKS server: set SSH_HOST, SSH_USER, SSH_KEY
+# and SSH_KNOWN_HOSTS in .env and enable the commented volume line below
+# (README: "SSH tunnel to the SOCKS server"). The key file must be owned
+# by uid 65534 with mode 0400.
 services:
   kodi-hilfer:
     build: ./proxy
@@ -12,12 +16,20 @@ services:
     env_file: .env
     environment:
       QDIR: /q
+      # SSH tunnel (optional); the values can also live in .env.
+      # Leave SOCKS empty then.
+      # SSH_HOST: ssh.example.com
+      # SSH_USER: kodi-tunnel
+      # SSH_KEY: /ssh/id_ed25519
+      # SSH_KNOWN_HOSTS: /ssh/known_hosts
     ports:
       - "${PORT:-3128}:${PORT:-3128}"
     # Alternative to "ports": network_mode: host. Then remove "ports";
     # PORT in .env is the listen port.
     volumes:
       - ./queue:/q
+      # SSH tunnel (optional): directory with the key and known_hosts.
+      # - /srv/kodi-hilfer/ssh:/ssh:ro
     restart: unless-stopped
     healthcheck:
       test:

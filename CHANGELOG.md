@@ -3,6 +3,17 @@
 Versions use the format `YYYYMMDD.X` (date plus a counter for that day). Each version lists
 changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 
+## 20261127.2
+
+### New
+
+- Optional SSH tunnel to the SOCKS server (`SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`,
+  `SSH_KNOWN_HOSTS`, `SSH_SOCKS`, `SSH_KEEPALIVE`). The proxy supervises a system `ssh` client
+  and restarts it with a back-off, so the SOCKS server can listen on `127.0.0.1` only and only
+  the SSH port is open. The Docker image now contains `openssh-client`.
+- Host key checking is mandatory (a known_hosts file is required), there is no trust on first use.
+- `SSH_HOST` cannot be combined with `SOCKS`.
+
 ## 20261127.1 - initial release
 
 ### New
@@ -15,7 +26,7 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 - Live page `/stats` and `/stats.json` with verdicts (source problem, client problem, buffer low, ok),
   per-connection graphs, CPU and memory of the proxy and the host, and an event list.
 - One settings module: every setting can be given as environment variable or command line flag.
-- Docker image for linux/amd64, linux/arm64 and linux/arm/v7, plus `docker-compose.yml`.
+- Docker image for linux/amd64 and linux/arm64, plus `docker-compose.yml`.
 - `monitor/`: constant-rate iperf3 plus ping stability monitor for the satellite line.
 - GitHub Actions: tests on pull requests, image build and push to ghcr.io on `main` and tags.
 

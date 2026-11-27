@@ -46,7 +46,7 @@ You need Docker on a machine that is always on and that Kodi can reach, for exam
 
 ### docker run
 
-Prebuilt images for linux/amd64, linux/arm64 and linux/arm/v7 are published to the GitHub container registry. Replace `OWNER` with the owner of this repository, or build the image yourself with `docker build -t kodi-hilfer ./proxy`.
+Prebuilt images for linux/amd64 and linux/arm64 are published to the GitHub container registry. Replace `OWNER` with the owner of this repository, or build the image yourself with `docker build -t kodi-hilfer ./proxy`.
 
 ```bash
 cp .env.example .env
@@ -107,6 +107,13 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--socks` | `SOCKS` | empty (direct) | `host:port` of an upstream SOCKS5 server. |
 | `--socks-user` | `SOCKS_USER` | empty | SOCKS5 user name. |
 | `--socks-pass` | `SOCKS_PASS` | empty | SOCKS5 password. Use the env var or an env file; flags show up in `ps`. |
+| `--ssh-host` | `SSH_HOST` | empty (no tunnel) | Reach the SOCKS server through an SSH tunnel to this host. Cannot be combined with `SOCKS`. Needs `SSH_USER`, `SSH_KEY` and `SSH_KNOWN_HOSTS`. |
+| `--ssh-port` | `SSH_PORT` | `22` | SSH port of that host. |
+| `--ssh-user` | `SSH_USER` | empty | SSH user name. |
+| `--ssh-key` | `SSH_KEY` | empty | Path to the private key file (mounted read-only into the container). |
+| `--ssh-known-hosts` | `SSH_KNOWN_HOSTS` | empty | Path to a known_hosts file with the server key. Required, there is no trust on first use. |
+| `--ssh-socks` | `SSH_SOCKS` | `127.0.0.1:1080` | `host:port` of the SOCKS5 server as seen from the SSH host. |
+| `--ssh-keepalive` | `SSH_KEEPALIVE` | `15` | SSH keepalive interval in seconds. A dead tunnel is dropped after 3 missed answers. |
 | `--buf-mb` | `BUF_MB` | `1024` | Queue size per connection in MB, stored on disk. |
 | `--qdir` | `QDIR` | empty (system temp dir) | Directory for the queue files. |
 | `--rate-mbit` | `RATE_MBIT` | `150.0` | Read-ahead speed limit from upstream in Mbit/s, 0 = unlimited. |
@@ -123,6 +130,114 @@ Notes:
 - The queue is per connection. With `BUF_MB=1024` and 64 connections the disk could in theory hold 64 GB; in practice only the one or two streams that Kodi really plays fill up.
 - The default `ALLOW` list covers all private IPv4 ranges. Narrow it to your own LAN.
 - See [docs/tuning.md](docs/tuning.md) for what to change when.
+
+## SSH tunnel to the SOCKS server
+
+By default the proxy talks to the SOCKS server over the open internet, so the SOCKS port must be reachable from your home and is a target for scanners. With the optional SSH tunnel the SOCKS server listens on `127.0.0.1` of the cloud machine only. The proxy reaches it through an SSH connection, and only the SSH port has to be open to the internet. The tunnel also does not care when your home IP changes.
+
+```text
++------+  HTTP proxy   +-----------------+   ssh -L    +-------+  127.0.0.1  +---------------+      +---------+
+| Kodi | ------------> |   kodi-hilfer   | ==========> | sshd  | ----------> | SOCKS5 server | ---> | hosting |
++------+  (LAN :3128)  | disk queue per  |  (TCP :22)  +-------+  :1080 only | (BBR)         |      | service |
+                       | connection      |                                   +---------------+      +---------+
+                       +-----------------+
+```
+
+### How it works
+
+- The proxy starts the system `ssh` client as a child process: `ssh -N -L 127.0.0.1:<random free port>:<SSH_SOCKS>` with `BatchMode`, `IdentitiesOnly`, `StrictHostKeyChecking=yes`, `UserKnownHostsFile=<SSH_KNOWN_HOSTS>`, `ExitOnForwardFailure`, `ServerAliveInterval=<SSH_KEEPALIVE>` and compression off.
+- The proxy supervises that process. When it dies, it is started again with a back-off of 1, 2, 5, 10 and 30 seconds.
+- Every proxied connection opens its own SOCKS5 session (`SOCKS_USER`, `SOCKS_PASS`) to the local forwarded port. The SOCKS server on the far side can therefore listen on `127.0.0.1` only and is never exposed.
+- The Docker image contains `openssh-client`. There is no Python dependency. Without Docker you need the `ssh` command on the `PATH`.
+- `SSH_HOST` and `SOCKS` cannot be used together; the proxy refuses to start. `SSH_HOST` also needs `SSH_USER`, `SSH_KEY` and `SSH_KNOWN_HOSTS`.
+
+### Server side
+
+Use a dedicated unprivileged account, for example `kodi-tunnel`. Its shell may be `nologin`, because only port forwarding is used.
+
+1. On the proxy host, generate a key pair without a passphrase (the proxy cannot type one):
+
+   ```bash
+   ssh-keygen -t ed25519 -N '' -C kodi-hilfer-tunnel -f id_ed25519
+   ```
+
+2. In `~kodi-tunnel/.ssh/authorized_keys` put exactly one line with the public key. The options allow nothing but a forward to the SOCKS port:
+
+   ```text
+   restrict,port-forwarding,permitopen="127.0.0.1:1080",no-pty ssh-ed25519 AAAA... kodi-hilfer-tunnel
+   ```
+
+3. Run a SOCKS server, for example dante, bound to the loopback address only, with user name authentication. A sketch of the relevant parts of its configuration:
+
+   ```text
+   internal: 127.0.0.1 port = 1080
+   socksmethod: username
+
+   client pass {
+       from: 127.0.0.1/32 to: 0.0.0.0/0
+   }
+   socks block {
+       from: 0.0.0.0/0 to: 10.0.0.0/8
+   }
+   socks block {
+       from: 0.0.0.0/0 to: 172.16.0.0/12
+   }
+   socks block {
+       from: 0.0.0.0/0 to: 192.168.0.0/16
+   }
+   socks pass {
+       from: 127.0.0.1/32 to: 0.0.0.0/0
+   }
+   ```
+
+   The block rules come first so that nobody can use the proxy to reach private ranges behind the cloud machine. Adapt the syntax to the SOCKS server you use.
+
+4. In `sshd_config` allow key authentication only (`PasswordAuthentication no`). Only port 22 has to be reachable from the internet. The cloud firewall needs no rule for the SOCKS port.
+
+### Host key and key file
+
+Host key checking is mandatory and there is no trust on first use. You must give the proxy a `known_hosts` file that contains the key of your server. Build it from the server's own key, run on the server:
+
+```bash
+echo "ssh.example.com $(cat /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f1,2)" > known_hosts
+```
+
+Alternatively, run `ssh-keyscan -t ed25519 ssh.example.com` from anywhere and compare the fingerprint with the one on the server (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) over a channel you trust before you use the result. For a port other than 22 the entry has the form `[ssh.example.com]:2222 ssh-ed25519 AAAA...`.
+
+The container runs as user `nobody` (uid 65534), and `ssh` refuses a private key that others can read. The key file must therefore be owned by uid 65534 with mode 0400:
+
+```bash
+install -d /srv/kodi-hilfer/ssh
+install -o 65534 -g 65534 -m 0400 id_ed25519 /srv/kodi-hilfer/ssh/id_ed25519
+install -o 65534 -g 65534 -m 0444 known_hosts /srv/kodi-hilfer/ssh/known_hosts
+```
+
+### Run it
+
+Mount the directory read-only and point the settings at it. In `.env`:
+
+```text
+SSH_HOST=ssh.example.com
+SSH_USER=kodi-tunnel
+SSH_KEY=/ssh/id_ed25519
+SSH_KNOWN_HOSTS=/ssh/known_hosts
+SOCKS_USER=kodi
+SOCKS_PASS=change-me
+```
+
+Then add `-v /srv/kodi-hilfer/ssh:/ssh:ro` to `docker run`, or enable the commented volume line in `docker-compose.yml`. Leave `SOCKS` empty: it is the setting for a direct connection to a SOCKS server and cannot be combined with `SSH_HOST`.
+
+### Cost and limits
+
+Observations from the author's setup (yours will differ):
+
+- An earlier variant with a Python SSH library (asyncssh) used about 2.7 times the CPU and reached 59-105 Mbit/s, against 101-121 Mbit/s for plain SOCKS on the same Raspberry Pi 5. This is why the proxy uses the system `ssh` client.
+- On a small NAS (2 cores) the CPU is the thing to watch; the stats page shows it.
+
+Limits:
+
+- TCP inside TCP: a loss burst on the line can be amplified, because the tunnel and the stream inside it both retransmit.
+- While the tunnel is dead, new connections fail until it is back. The stats page shows the state of the tunnel and the last `ssh` error.
 
 ## Live stats page
 
@@ -145,6 +260,7 @@ The thresholds behind the verdicts are listed in [docs/architecture.md](docs/arc
 - This is not a general-purpose open proxy and must never be exposed to the internet. Do not forward its port on your router.
 - Put SOCKS credentials in the env file (`.env`, mode 600) and never in command line flags, because flags are visible in the process list.
 - Firewall your SOCKS server so that only your own public IP can reach it.
+- Or do not expose the SOCKS server at all: bind it to `127.0.0.1` and use the [SSH tunnel](#ssh-tunnel-to-the-socks-server). Then only the SSH port is open, with key authentication and a pinned host key.
 - HTTPS is tunnelled with CONNECT and is never decrypted. The proxy only sees the target host name and the amount of data.
 - `/stats` has no authentication. Anyone in the `ALLOW` networks can read it; it shows host names of the streams being played.
 - Optionally restrict target ports with `PORTS=80,443`.

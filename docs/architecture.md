@@ -9,7 +9,8 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 | `relay.py` | Accepts clients, checks the allow list and the port list, parses the proxy request, opens the upstream connection, serves `/stats`. |
 | `pipe.py` | One proxied connection: client, disk queue and upstream, with live statistics. |
 | `diskq.py` | The per-connection queue file on disk. |
-| `socks5.py` | Minimal SOCKS5 client used when `SOCKS` is set. |
+| `socks5.py` | Minimal SOCKS5 client used when `SOCKS` or `SSH_HOST` is set. |
+| `tunnel.py` | Starts and supervises the `ssh` child process of the optional SSH tunnel. |
 | `state.py` | Live state shared with the stats page (open and closed connections, events). |
 | `stats.py`, `page.html` | Verdict logic, `/stats.json` and the HTML page. |
 | `sysinfo.py` | CPU and memory sampling of the proxy and the host. |
@@ -19,7 +20,7 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 
 1. Kodi sends a proxy request: `CONNECT host:443` for HTTPS, or a plain `GET http://host/...` for HTTP. A plain `GET /stats` aimed at the proxy itself is answered with the stats page.
 2. The client IP must be inside one of the `ALLOW` networks and the target port must be allowed by `PORTS`. Otherwise the proxy answers 403, logs a REJECT and adds an event. More than `MAX_CONN` simultaneous connections are refused too.
-3. The proxy opens the upstream connection: directly, or through the SOCKS5 server from `SOCKS` (with `SOCKS_USER` and `SOCKS_PASS`).
+3. The proxy opens the upstream connection: directly, through the SOCKS5 server from `SOCKS`, or through the SSH tunnel (see below), in both SOCKS cases with `SOCKS_USER` and `SOCKS_PASS`.
 4. For a CONNECT tunnel the proxy answers `200` and from then on only copies bytes. HTTPS content is never decrypted.
 5. Four small tasks then run for the connection:
    - client to upstream: requests are forwarded as they are;
@@ -33,6 +34,23 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 The queue is a file in `QDIR` (the system temp dir if empty) with a fixed capacity of `BUF_MB`. The upstream side writes into it, the client side reads from it. When the queue is full the upstream read waits, so the proxy never reads more than `BUF_MB` ahead of the player. When the line stalls, the player drains the queue instead of stalling.
 
 Read-ahead is limited to `RATE_MBIT` (0 = unlimited). This keeps one stream from taking the whole line.
+
+## SSH tunnel
+
+With `SSH_HOST` set, the SOCKS5 server is not reached over the internet but through an SSH tunnel, so it can listen on `127.0.0.1` of the cloud machine only.
+
+```text
+Kodi -> proxy ==ssh==> sshd -> SOCKS5 server on 127.0.0.1 -> hosting service
+```
+
+The tunnel supervisor (`tunnel.py`) runs the system `ssh` client as a child process:
+
+- Command: `ssh -N -L 127.0.0.1:<random free port>:<SSH_SOCKS>` with `BatchMode`, `IdentitiesOnly`, `StrictHostKeyChecking=yes`, `UserKnownHostsFile=<SSH_KNOWN_HOSTS>`, `ExitOnForwardFailure`, `ServerAliveInterval=<SSH_KEEPALIVE>` and compression off.
+- Supervision: when the process exits, it is restarted with a back-off of 1, 2, 5, 10 and 30 seconds. The state of the tunnel and the last `ssh` error are shown on the stats page.
+- Use: every proxied connection opens its own SOCKS5 session (with `SOCKS_USER` and `SOCKS_PASS`) to the local forwarded port. While the tunnel is down, new connections fail until it is back.
+- Host key: checking is mandatory, the known_hosts file comes from the user.
+
+The Docker image contains `openssh-client`; the proxy has no Python dependency for this. Setup steps are in the [README](../README.md#ssh-tunnel-to-the-socks-server).
 
 ## Lazy start
 

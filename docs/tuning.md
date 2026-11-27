@@ -16,6 +16,8 @@ All settings are described in the [README](../README.md#configuration). This pag
 | Playback starts slowly after the seek | Lazy start waits before reading ahead | Lower `LAZY_SEC` or `LAZY_MB`. |
 | New connections refused, REJECT events "proxy full" | `MAX_CONN` reached | Raise `MAX_CONN`, or find the client that opens many connections. |
 | REJECT events for your own device | Client not in `ALLOW` | Add its network to `ALLOW`. |
+| The SOCKS server must not be open to the internet | A public SOCKS port is scanned and can be abused | Bind the SOCKS server to `127.0.0.1` and set `SSH_HOST` (and the other `SSH_` settings) instead of `SOCKS`. Only the SSH port is then open. See [the SSH tunnel](../README.md#ssh-tunnel-to-the-socks-server). |
+| Your home IP changes, so a firewall rule for the SOCKS port keeps breaking | The firewall allows one fixed source address | Use the SSH tunnel: authentication is the key, so no source IP rule is needed. |
 | Disk fills up | Queue files, `BUF_MB` times active connections | Lower `BUF_MB` or `MAX_CONN`, or point `QDIR` to a bigger volume. |
 | Proxy uses much CPU on a small NAS | Per-second sampling, high rate, slow CPU | Set `SYSINFO=false`, lower `RATE_MBIT`, or set `LOG_EVERY=0`. |
 | Log is too noisy | `LOG_EVERY` is small | Raise `LOG_EVERY` or set 0. |
@@ -39,6 +41,13 @@ Queue files live on disk, so put `QDIR` on a volume with enough free space and, 
 - Put the SOCKS server in a region close to the hosting service, with BBR congestion control.
 - Use a user name and password (`SOCKS_USER`, `SOCKS_PASS` in the env file) and allow only your own public IP in the firewall of the server.
 - Check on `/stats` that the up speed for a single connection is higher than without SOCKS. The effect depends on the hosting service and on your line; it may be small or none.
+
+## Using the SSH tunnel
+
+- The tunnel replaces `SOCKS`: use `SSH_HOST` with a SOCKS server that listens on `127.0.0.1` of the cloud machine. The two cannot be combined.
+- Encryption and a TCP stream inside a TCP stream cost CPU. On a small NAS (2 cores) watch the CPU on `/stats` after you switch. The author measured about 2.7 times the CPU for an SSH library variant, which is why the system `ssh` client is used. Yours will differ.
+- Keep `SSH_KEEPALIVE` at 15 or lower on a line with handovers such as Starlink: a dead tunnel is detected after 3 missed answers and then restarted.
+- If new connections fail, look at the tunnel state and the last `ssh` error on `/stats`.
 
 ## Choosing RATE_MBIT
 
