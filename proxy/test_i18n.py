@@ -70,7 +70,7 @@ for i, ln in enumerate(lines):
     if any(ch in DIACRITICS for ch in ln):
         assert cs_start < i < end, f"Czech text outside the cs block, line {i + 1}: {ln[:60]}"
 assert any(any(ch in DIACRITICS for ch in ln) for ln in lines[cs_start:end])
-assert len(html.encode("utf-8")) < 12 * 1024
+assert len(html.encode("utf-8")) < 13 * 1024
 
 # the page script is valid JavaScript (checked only when node is installed)
 if shutil.which("node"):

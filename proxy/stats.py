@@ -127,7 +127,8 @@ def snapshot(lang=None):
     if system["now"]:
         system["now"]["queue_mb_total"] = round(sum(c["queue"] for c in state.conns.values()) / MB, 1)
     return {"now": now, "uptime_s": round(now - state.STARTED, 1), "totals": totals,
-            "system": system, "conns": open_conns, "recent": recent,
+            "system": system, "tunnel": state.tunnel.status() if state.tunnel else None,
+            "conns": open_conns, "recent": recent,
             "events": list(state.events)[-EVENT_COUNT:][::-1],
             "verdict": {"state": worst, "text": TEXTS[lang][worst]}, "lang": lang}
 

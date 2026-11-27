@@ -30,6 +30,7 @@ tr.short td{color:#e8a0a0}
 .tiles b{font-size:1.5em}.tiles .bar i{width:0}#sys polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}.tiles>div>span{display:block}
 #sys{margin-top:12px}#sys svg{height:50px;margin-top:8px}
 .leg span{margin-right:12px}
+#tun{margin-top:12px;padding:8px 12px;display:none;flex-wrap:wrap;gap:4px 16px}
 </style></head><body>
 <div id="banner" data-i="loading"></div>
 <div id="sys" class="card"><div class="tiles">
@@ -41,6 +42,7 @@ tr.short td{color:#e8a0a0}
 <svg id="spc" viewBox="0 0 600 100" preserveAspectRatio="none"><polyline id="spc0" stroke="#e0b84a"/><polyline id="spc1" stroke="#4cc38a"/></svg>
 <svg id="spr" viewBox="0 0 600 100" preserveAspectRatio="none"><polyline id="spr0" stroke="#3b82c4"/></svg>
 <div class="leg dim" data-i="legS"></div></div>
+<div id="tun" class="card"><b data-i="tunL"></b><span id="tuh"></span><b id="tus"></b><span id="tue" class="dim"></span><span id="tur" class="dim"></span></div>
 <div id="cards"></div>
 <h2 data-i="recent"></h2>
 <table id="recent"></table>
@@ -58,6 +60,10 @@ cpuH: "Whole NAS CPU",
 memP: "Proxy memory",
 memH: "NAS memory",
 disk: "Disk",
+tunL: "SSH tunnel",
+tunUp: "connected for {0}",
+tunDown: "down",
+tunRe: "reconnects: {0}",
 legS: "yellow = proxy CPU, green = NAS CPU | bottom: proxy memory",
 recent: "Recently closed connections",
 events: "Events",
@@ -92,6 +98,10 @@ cpuH: "CPU celý NAS",
 memP: "Paměť proxy",
 memH: "Paměť NAS",
 disk: "Disk",
+tunL: "SSH tunel",
+tunUp: "připojen {0}",
+tunDown: "nepřipojen",
+tunRe: "opětovná připojení: {0}",
 legS: "žlutá = CPU proxy, zelená = CPU NAS | dole: paměť proxy",
 recent: "Poslední uzavřená spojení",
 events: "Události",
@@ -219,6 +229,16 @@ function system(S) {
   line("spc0", k.proc_cpu, m); line("spc1", k.host_cpu, m);
   line("spr0", k.rss_mb, mxOf([k.rss_mb], 1));
 }
+function tunnel(u, now) {
+  var ok = u && u.connected, s = document.getElementById("tus"), m = Math.floor((now - (u && u.since)) / 60) || 0;
+  document.getElementById("tun").style.display = u ? "flex" : "none";
+  if (!u) return;
+  T("tuh", u.host);
+  T("tus", ok ? t("tunUp", m < 60 ? m + " min" : Math.floor(m / 60) + " h " + m % 60 + " min") : t("tunDown"));
+  s.style.color = ok ? "var(--ok)" : "var(--up)";
+  T("tue", ok ? "" : String(u.last_error).slice(0, 80));
+  T("tur", t("tunRe", u.restarts));
+}
 function render(j) {
   if (!forced) setLang(j.lang);
   var b = document.getElementById("banner");
@@ -226,6 +246,7 @@ function render(j) {
   b.textContent = t("s_" + j.verdict.state);
   b.appendChild(el("small", "", j.verdict.text + " | " + t("uptime", Math.round(j.uptime_s))));
   system(j.system);
+  tunnel(j.tunnel, j.now);
   var cards = document.getElementById("cards"); cards.textContent = "";
   j.conns.forEach(function (c) { cards.appendChild(card(c)); });
   var tb = document.getElementById("recent"); tb.textContent = "";
