@@ -34,9 +34,28 @@ def _pread_all(fd, n, off):
     return out
 
 
+class Budget:
+    """Shared RAM allowance for the queues of all connections (ram mode). A queue that would exceed it
+    waits in put(), which slows the upstream read down: back-pressure, no connection is dropped."""
+
+    def __init__(self, limit):
+        self.limit, self.used = limit, 0
+        self.freed = asyncio.Event()
+
+    def has(self, n):
+        return self.used + n <= self.limit
+
+    def take(self, n):
+        self.used += n
+
+    def give(self, n):
+        self.used -= n
+        self.freed.set()
+
+
 class DiskQueue:
-    def __init__(self, cap, directory=None, head=HEAD):
-        self.cap, self.head = cap, head
+    def __init__(self, cap, directory=None, head=HEAD, budget=None):
+        self.cap, self.head, self.budget = cap, head, budget
         self.fd = None   # the file is created on the first overflow
         self.dir = directory
         self.ram = deque()          # chunks that never went to disk (kept in order after the disk part)
@@ -76,12 +95,24 @@ class DiskQueue:
         return out + _pread_all(self.fd, n - first, 0) if first < n else out
 
     async def put(self, data):
-        while self.cap - self.size() < len(data):
+        while self.cap - self.size() < len(data) or (self.budget and not self.budget.has(len(data))):
             self.space.clear()
-            await self.space.wait()
+            if self.budget:
+                self.budget.freed.clear()
+                # wake up on either event: this queue was drained, or any other queue gave memory back
+                waits = {asyncio.ensure_future(self.space.wait()), asyncio.ensure_future(self.budget.freed.wait())}
+                try:
+                    await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    for w in waits:
+                        w.cancel()   # never leave the loser of the race pending
+            else:
+                await self.space.wait()
         if self._disk_bytes() == 0 and self.ram_bytes + len(data) <= self.head:
             self.ram.append(data)            # fast path: nothing on disk, still room in RAM
             self.ram_bytes += len(data)
+            if self.budget:
+                self.budget.take(len(data))
             self.data.set()
         else:
             # keep order: RAM tail moves behind the disk part, then the new data goes to disk too
@@ -119,9 +150,15 @@ class DiskQueue:
         else:
             buf = self.ram.popleft()
             self.ram_bytes -= len(buf)
+            if self.budget:
+                self.budget.give(len(buf))
         self.space.set()
         return buf
 
     def close(self):
+        if self.budget and self.ram_bytes:   # a closed queue gives its remaining RAM back
+            self.budget.give(self.ram_bytes)
+            self.ram.clear()
+            self.ram_bytes = 0
         if self.fd is not None:
             os.close(self.fd)

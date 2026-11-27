@@ -11,9 +11,20 @@ import asyncio
 import time
 
 import state
-from diskq import CHUNK, HEAD, DiskQueue
+from diskq import CHUNK, HEAD, Budget, DiskQueue
 
 LAZY_AHEAD = 2 << 20  # while lazy, never read more than this beyond what the client took
+_BUDGET = None
+
+
+def budget(cfg):
+    """The one RAM allowance shared by all connections (ram mode with RAM_BUDGET_MB), else None."""
+    global _BUDGET
+    if cfg["queue_mode"] != "ram" or not cfg["ram_budget_mb"]:
+        return None
+    if _BUDGET is None:
+        _BUDGET = Budget(cfg["ram_budget_mb"] << 20)   # created inside the running loop
+    return _BUDGET
 
 
 def log(*a):
@@ -30,7 +41,7 @@ def maybe_unlock(rec, cfg):
 async def pipe(cid, cr, cw, ur, uw, tag, rec, cfg):
     # ram mode: the head is as big as the whole queue, so DiskQueue never opens a file
     cap = cfg["buf_mb"] << 20
-    q = DiskQueue(cap, cfg["qdir"], head=cap if cfg["queue_mode"] == "ram" else HEAD)
+    q = DiskQueue(cap, cfg["qdir"], head=cap if cfg["queue_mode"] == "ram" else HEAD, budget=budget(cfg))
     rate = cfg["rate_mbit"] * 1e6 / 8  # bytes/s from upstream, 0 = unlimited
     rec["lazy"] = cfg["lazy"]
     rec["cap"] = q.cap

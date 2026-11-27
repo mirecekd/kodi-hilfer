@@ -35,6 +35,7 @@ SETTINGS = [
     ("buf_mb", int, 1024, "queue size per connection in MB (on disk)"),
     ("qdir", str, "", "directory for the queue files, empty = system temp dir"),
     ("queue_mode", str, "disk", "disk = first 8 MB in RAM, the rest on disk; ram = everything in RAM, nothing is ever written to disk (BUF_MB is then RAM per connection)"),
+    ("ram_budget_mb", int, 0, "ram mode: total RAM for the queues of ALL connections in MB, 0 = no shared limit (only BUF_MB per connection). When it is used up, new data waits, upstream reads slow down"),
     ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
     ("lazy", bool, True, "lazy start: no read-ahead for short Kodi seek probes"),
     ("lazy_mb", int, 2, "lazy start: client must take this many MB ..."),
