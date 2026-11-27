@@ -1,0 +1,73 @@
+# proxy/config.py
+"""All settings of kodi-hilfer in one place. Everything is optional.
+
+Precedence for every setting: built-in default < environment variable < command line flag.
+  python3 relay.py --port 3129 --buf-mb 512      (flags use dashes, lower case)
+  PORT=3129 BUF_MB=512 python3 relay.py           (env uses upper case with underscores)
+Booleans accept 1/0, true/false, yes/no, on/off. `python3 relay.py --help` lists all of them.
+"""
+import argparse
+import os
+
+# name, type, default, help. The env name is NAME.upper(), the flag is "--" + name.replace("_", "-").
+SETTINGS = [
+    ("port", int, 3128, "listen port"),
+    ("bind", str, "", "listen address, empty = all interfaces"),
+    ("allow", str, "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,127.0.0.1/32",
+     "comma separated client networks that may use the proxy"),
+    ("ports", str, "*", "allowed target ports, comma separated, or * for all"),
+    ("max_conn", int, 64, "max simultaneous connections"),
+    ("socks", str, "", "host:port of an upstream SOCKS5 server, empty = connect directly"),
+    ("socks_user", str, "", "SOCKS5 user name"),
+    ("socks_pass", str, "", "SOCKS5 password (prefer the env var or --env-file, flags show up in ps)"),
+    ("buf_mb", int, 1024, "queue size per connection in MB (on disk)"),
+    ("qdir", str, "", "directory for the queue files, empty = system temp dir"),
+    ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
+    ("lazy", bool, True, "lazy start: no read-ahead for short Kodi seek probes"),
+    ("lazy_mb", int, 2, "lazy start: client must take this many MB ..."),
+    ("lazy_sec", float, 3.0, "... and the connection must be this many seconds old"),
+    ("stats", bool, True, "serve the live page /stats and /stats.json"),
+    ("sysinfo", bool, True, "sample CPU and memory for the stats page"),
+    ("ui_lang", str, "en", "language of the stats page and verdict texts: en or cs"),
+    ("log_every", int, 5, "print a rate line per connection every N seconds, 0 = never"),
+]
+TRUE = {"1", "true", "yes", "on"}
+FALSE = {"0", "false", "no", "off", ""}
+
+
+def _conv(kind, raw):
+    if kind is bool:
+        low = str(raw).strip().lower()
+        if low in TRUE:
+            return True
+        if low in FALSE:
+            return False
+        raise ValueError(f"not a boolean: {raw!r}")
+    return kind(raw)
+
+
+def load(argv=None, environ=None):
+    """Return a dict with every setting. Raises SystemExit with a clear message on a bad value."""
+    environ = os.environ if environ is None else environ
+    ap = argparse.ArgumentParser(description="kodi-hilfer proxy", epilog=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name, kind, default, text in SETTINGS:
+        shown = "on" if default is True else "off" if default is False else (default if default != "" else "-")
+        ap.add_argument("--" + name.replace("_", "-"), dest=name, default=None, metavar=name.upper(),
+                        help=f"{text} (default {shown}; env {name.upper()})")
+    args = vars(ap.parse_args(argv))
+    out = {}
+    for name, kind, default, _ in SETTINGS:
+        raw = args[name] if args[name] is not None else environ.get(name.upper())
+        try:
+            out[name] = default if raw is None else _conv(kind, raw)
+        except ValueError as e:
+            raise SystemExit(f"bad value for {name.upper()}: {e}") from e
+    out["ports"] = None if out["ports"].strip() == "*" else {int(p) for p in out["ports"].split(",") if p.strip()}
+    out["allow"] = [n.strip() for n in out["allow"].split(",") if n.strip()]
+    out["socks"] = out["socks"] or None
+    if out["ui_lang"] not in ("en", "cs"):
+        raise SystemExit(f"bad value for UI_LANG: {out['ui_lang']!r} (use en or cs)")
+    out["qdir"] = out["qdir"] or None
+    out["bind"] = out["bind"] or None
+    return out
