@@ -1,6 +1,8 @@
 # proxy/Dockerfile
 FROM python:3.12-alpine
-COPY config.py relay.py pipe.py state.py stats.py sysinfo.py diskq.py socks5.py page.html /
+# openssh-client is only used when SSH_HOST is set (optional tunnel to the SOCKS server)
+RUN apk add --no-cache openssh-client
+COPY config.py relay.py pipe.py state.py stats.py sysinfo.py diskq.py socks5.py tunnel.py page.html /
 RUN mkdir /q && chown nobody /q
 ENV QDIR=/q
 VOLUME /q

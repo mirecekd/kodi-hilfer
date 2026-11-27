@@ -20,6 +20,13 @@ SETTINGS = [
     ("socks", str, "", "host:port of an upstream SOCKS5 server, empty = connect directly"),
     ("socks_user", str, "", "SOCKS5 user name"),
     ("socks_pass", str, "", "SOCKS5 password (prefer the env var or --env-file, flags show up in ps)"),
+    ("ssh_host", str, "", "reach the SOCKS server through an SSH tunnel to this host, empty = no tunnel"),
+    ("ssh_port", int, 22, "SSH port of that host"),
+    ("ssh_user", str, "", "SSH user name"),
+    ("ssh_key", str, "", "path to the private key file (mounted read-only into the container)"),
+    ("ssh_known_hosts", str, "", "path to a known_hosts file with the server key, required (no trust on first use)"),
+    ("ssh_socks", str, "127.0.0.1:1080", "host:port of the SOCKS5 server as seen from the SSH host"),
+    ("ssh_keepalive", int, 15, "SSH keepalive interval in seconds, a dead tunnel is dropped after 3 misses"),
     ("buf_mb", int, 1024, "queue size per connection in MB (on disk)"),
     ("qdir", str, "", "directory for the queue files, empty = system temp dir"),
     ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
@@ -66,6 +73,10 @@ def load(argv=None, environ=None):
     out["ports"] = None if out["ports"].strip() == "*" else {int(p) for p in out["ports"].split(",") if p.strip()}
     out["allow"] = [n.strip() for n in out["allow"].split(",") if n.strip()]
     out["socks"] = out["socks"] or None
+    if out["ssh_host"] and not (out["ssh_user"] and out["ssh_key"] and out["ssh_known_hosts"]):
+        raise SystemExit("SSH_HOST needs SSH_USER, SSH_KEY and SSH_KNOWN_HOSTS")
+    if out["ssh_host"] and out["socks"]:
+        raise SystemExit("use either SOCKS (direct) or SSH_HOST (through a tunnel), not both")
     if out["ui_lang"] not in ("en", "cs"):
         raise SystemExit(f"bad value for UI_LANG: {out['ui_lang']!r} (use en or cs)")
     out["qdir"] = out["qdir"] or None

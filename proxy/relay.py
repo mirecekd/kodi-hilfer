@@ -17,6 +17,7 @@ from socks5 import open_via_socks
 
 CFG = {}      # set once by main() from config.load()
 ALLOW = []    # ip_network objects made from CFG["allow"]
+TUNNEL = None  # tunnel.Tunnel when SSH_HOST is set
 CHUNK = 65536
 active = 0
 seq = 0
@@ -71,7 +72,9 @@ async def handle(cr, cw):
             reject(peer, f"port {port} not allowed ({host})")
             cw.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
             return
-        if CFG["socks"]:
+        if CFG["ssh_host"]:
+            ur, uw = await TUNNEL.open(host, int(port))
+        elif CFG["socks"]:
             sh, _, sp = CFG["socks"].rpartition(":")
             ur, uw = await open_via_socks((sh, int(sp)), host, int(port), CFG["socks_user"], CFG["socks_pass"])
         else:
@@ -97,17 +100,23 @@ async def handle(cr, cw):
 
 
 async def main(cfg):
-    global CFG, ALLOW
+    global CFG, ALLOW, TUNNEL
     CFG = cfg
     try:
         ALLOW = [ipaddress.ip_network(n) for n in cfg["allow"]]
     except ValueError as e:
         raise SystemExit(f"bad value for ALLOW: {e}") from e
     # bind None = all interfaces (needed inside the container); access is limited by the allow list
+    if cfg["ssh_host"]:
+        from tunnel import Tunnel
+        TUNNEL = Tunnel(cfg, log)
+        state.tunnel = TUNNEL
+        TUNNEL.start()   # the supervisor keeps the system ssh client running, restarts it with a back-off
     srv = await asyncio.start_server(handle, cfg["bind"], cfg["port"], limit=CHUNK)
     rate = f"{cfg['rate_mbit']:g}Mbit/s" if cfg["rate_mbit"] > 0 else "unlimited"
+    via = f"ssh {cfg['ssh_user']}@{cfg['ssh_host']}" if cfg["ssh_host"] else (cfg["socks"] or "no")
     log(f"listening :{cfg['port']} buf={cfg['buf_mb']}MB(disk) lazy={cfg['lazy_mb']}MB/{cfg['lazy_sec']:g}s "
-        f"socks={cfg['socks'] or 'no'} rate={rate} stats={'on' if cfg['stats'] else 'off'} "
+        f"upstream={via} rate={rate} stats={'on' if cfg['stats'] else 'off'} "
         f"allow={[str(n) for n in ALLOW]}")
     if cfg["stats"]:
         import stats  # only needed when stats are enabled
@@ -122,6 +131,8 @@ async def main(cfg):
         finally:
             if sampler:
                 sampler.cancel()
+            if TUNNEL:
+                await TUNNEL.stop()
 
 
 if __name__ == "__main__":

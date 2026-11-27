@@ -21,6 +21,7 @@ import time
 from collections import deque
 
 STARTED = time.time()
+tunnel = None   # tunnel.Tunnel when the SSH tunnel is configured, set by relay.py
 conns = {}
 closed = deque(maxlen=200)
 events = deque(maxlen=300)   # dicts: {"t": epoch, "id": int, "kind": GAP|EMPTY|ERROR|OPEN|CLOSE, "text": str}
