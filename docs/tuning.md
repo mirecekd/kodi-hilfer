@@ -12,6 +12,7 @@ All settings are described in the [README](../README.md#configuration). This pag
 | Verdict "client" | Kodi reads slower than the proxy delivers | Not a network problem: check the Kodi device (Wi-Fi, CPU, decoding). Nothing to change in the proxy. |
 | Up speed never exceeds a round number such as 150 | `RATE_MBIT` limit | Raise `RATE_MBIT` or set it to 0 (unlimited). |
 | Line is saturated, other devices suffer | Read-ahead is too aggressive | Lower `RATE_MBIT` (for example 50). |
+| `up` is far above `down` for a connection that nobody reads, RAM or line is wasted | Kodi opens extra connections (headers, index, seek probes) and leaves them idle | Keep `AHEAD_SEC` at its default (120): read-ahead then follows what the client really takes and an idle connection stays at `AHEAD_MIN_MB`. Set `AHEAD_SEC=0` only to get the old unlimited behaviour. |
 | Many short connections after a seek, wasted MB high | Seek probes pre-read data | Keep `LAZY=true`. Raise `LAZY_MB` or `LAZY_SEC` if probes still unlock read-ahead. |
 | Playback starts slowly after the seek | Lazy start waits before reading ahead | Lower `LAZY_SEC` or `LAZY_MB`. |
 | New connections refused, REJECT events "proxy full" | `MAX_CONN` reached | Raise `MAX_CONN`, or find the client that opens many connections. |
@@ -36,7 +37,7 @@ The queue covers `BUF_MB * 8 / bitrate` seconds of video. Examples for 1024 MB:
 
 The queue only fills as fast as the upstream delivers, so after a stall it needs time to fill again. A bigger queue does not help if the upstream is slower than the bitrate for longer than the queue lasts.
 
-Queue files live on disk, so put `QDIR` on a volume with enough free space and, ideally, not on an SD card that you want to keep alive. On a device with an SD card and plenty of RAM set `QUEUE_MODE=ram` instead: the queue then never touches the disk (size `BUF_MB` times `MAX_CONN` against the free RAM, for example `BUF_MB=512` and a few active streams).
+Queue files live on disk, so put `QDIR` on a volume with enough free space and, ideally, not on an SD card that you want to keep alive. On a device with an SD card and plenty of RAM set `QUEUE_MODE=ram` instead: the queue then never touches the disk. Set `BUF_MB` to the most you want to buffer for one connection (for example 3072) and `RAM_BUDGET_MB` to the total you can spare for all connections together (for example 9216 on a 16 GB device that has about 13 GB free); a Kodi seek opens several connections per film, so do not size memory as `BUF_MB` times the number of films. When the budget is used up the upstream read slows down, nothing is dropped. Keep a margin for the other services on the machine.
 
 ## Using a SOCKS exit
 

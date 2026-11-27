@@ -3,6 +3,17 @@
 Versions use the format `YYYYMMDD.X` (date plus a counter for that day). Each version lists
 changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 
+## 20261127.5
+
+### Changed
+
+- Read-ahead is now limited by what the client really takes: `AHEAD_SEC` (default 120) seconds of the client's average rate over the last 15 s, but at least `AHEAD_MIN_MB` (default 16). Before, a connection that Kodi opened and never read could pull the whole `BUF_MB` from the hosting service (seen in practice: two connections of one film read 1243 MB and 1253 MB while the player took 45 MB). In a reproduction on a Raspberry Pi 5 the same case now stays at about 210 MB and 24 MB, and a steady 40 Mbit/s reader still builds a buffer of more than two minutes.
+- `AHEAD_SEC=0` restores the old unlimited behaviour.
+
+### New
+
+- `proxy/test_ahead.py` covers the limit with a unit test and end to end runs (idle, stopped and steady readers) and fails when the limit is removed.
+
 ## 20261127.4
 
 ### Changed

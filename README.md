@@ -124,6 +124,8 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--queue-mode` | `QUEUE_MODE` | `disk` | `disk`: the first 8 MB of each queue stay in RAM, the rest goes to disk. `ram`: the whole queue stays in RAM and nothing is ever written to disk; `BUF_MB` is then RAM per connection and a full queue slows the upstream read down instead of spilling. |
 | `--ram-budget-mb` | `RAM_BUDGET_MB` | `0` | `ram` mode only: total RAM in MB shared by the queues of all connections, `0` = no shared limit. When it is used up, new data waits and the upstream read slows down, no connection is dropped. A Kodi seek can open several connections per film, so this is the safe way to size memory instead of multiplying `BUF_MB` by `MAX_CONN`. |
 | `--rate-mbit` | `RATE_MBIT` | `150.0` | Read-ahead speed limit from upstream in Mbit/s, 0 = unlimited. |
+| `--ahead-sec` | `AHEAD_SEC` | `120.0` | Read-ahead depth in seconds of what the client really takes (average of the last 15 s). A player that takes 40 Mbit/s may be read about 600 MB ahead; a connection nobody reads is held at the floor below instead of filling `BUF_MB`. `0` = no such limit, only `BUF_MB` applies. |
+| `--ahead-min-mb` | `AHEAD_MIN_MB` | `16` | Read-ahead floor in MB: an idle or just opened connection may still read this much ahead of the client. |
 | `--lazy` | `LAZY` | `true` | Lazy start: no read-ahead for short Kodi seek probes. |
 | `--lazy-mb` | `LAZY_MB` | `2` | Lazy start: the client must take this many MB ... |
 | `--lazy-sec` | `LAZY_SEC` | `3.0` | ... and the connection must be this many seconds old. |

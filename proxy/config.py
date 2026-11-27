@@ -37,6 +37,8 @@ SETTINGS = [
     ("queue_mode", str, "disk", "disk = first 8 MB in RAM, the rest on disk; ram = everything in RAM, nothing is ever written to disk (BUF_MB is then RAM per connection)"),
     ("ram_budget_mb", int, 0, "ram mode: total RAM for the queues of ALL connections in MB, 0 = no shared limit (only BUF_MB per connection). When it is used up, new data waits, upstream reads slow down"),
     ("rate_mbit", float, 150.0, "read-ahead speed limit from upstream in Mbit/s, 0 = unlimited"),
+    ("ahead_sec", float, 120.0, "read-ahead depth: how many seconds of what the client really takes (average of the last 15 s) may be read ahead of it, 0 = only BUF_MB limits it"),
+    ("ahead_min_mb", int, 16, "read-ahead floor in MB: an idle or just opened connection may still read this much ahead"),
     ("lazy", bool, True, "lazy start: no read-ahead for short Kodi seek probes"),
     ("lazy_mb", int, 2, "lazy start: client must take this many MB ..."),
     ("lazy_sec", float, 3.0, "... and the connection must be this many seconds old"),

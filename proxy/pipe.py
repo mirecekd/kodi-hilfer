@@ -14,6 +14,7 @@ import state
 from diskq import CHUNK, HEAD, Budget, DiskQueue
 
 LAZY_AHEAD = 2 << 20  # while lazy, never read more than this beyond what the client took
+AHEAD_WINDOW = 15     # seconds of client reading that the read-ahead limit is based on
 _BUDGET = None
 
 
@@ -38,6 +39,20 @@ def maybe_unlock(rec, cfg):
         rec["lazy"] = False
 
 
+def ahead_limit(rec, cfg):
+    """How many bytes may be read from upstream beyond what the client has taken, or None = no limit.
+    Lazy: a small fixed amount. Afterwards: what the client really takes (average over the last
+    AHEAD_WINDOW s, fixed divisor so a short burst counts little) times ahead_sec, but at least
+    ahead_min_mb. An idle or seeking connection therefore stays small instead of filling BUF_MB."""
+    if rec["lazy"]:
+        return LAZY_AHEAD
+    if cfg["ahead_sec"] <= 0:
+        return None
+    recent = list(rec["samples"])[-AHEAD_WINDOW:]
+    rate = sum(s[2] for s in recent) / AHEAD_WINDOW * 1e6 / 8   # bytes/s the client takes
+    return max(cfg["ahead_min_mb"] << 20, rate * cfg["ahead_sec"])
+
+
 async def pipe(cid, cr, cw, ur, uw, tag, rec, cfg):
     # ram mode: the head is as big as the whole queue, so DiskQueue never opens a file
     cap = cfg["buf_mb"] << 20
@@ -59,7 +74,10 @@ async def pipe(cid, cr, cw, ur, uw, tag, rec, cfg):
         nxt = 0.0
         try:
             while True:
-                while rec["lazy"] and rec["up"] - rec["down"] >= LAZY_AHEAD:
+                while True:
+                    lim = ahead_limit(rec, cfg)
+                    if lim is None or rec["up"] - rec["down"] < lim:
+                        break
                     await asyncio.sleep(0.02)
                     maybe_unlock(rec, cfg)  # a paused client must not keep read-ahead locked
                 t = time.monotonic()
