@@ -7,6 +7,7 @@ from urllib.parse import parse_qs
 
 import state
 import sysinfo
+import version
 
 MB = 1 << 20
 PLAY_MBIT = 0.5          # down rate at or above this means the client is really playing
@@ -130,7 +131,8 @@ def snapshot(lang=None):
             "system": system, "tunnel": state.tunnel.status() if state.tunnel else None,
             "conns": open_conns, "recent": recent,
             "events": list(state.events)[-EVENT_COUNT:][::-1],
-            "verdict": {"state": worst, "text": TEXTS[lang][worst]}, "lang": lang}
+            "verdict": {"state": worst, "text": TEXTS[lang][worst]}, "lang": lang,
+            "version": version.get_version()}
 
 
 def _page():

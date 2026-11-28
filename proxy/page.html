@@ -49,6 +49,7 @@ tr.short td{color:#e8a0a0}
 <p id="waste" class="dim"></p>
 <h2 data-i="events"></h2>
 <div id="events"></div>
+<p id="ver" class="dim"></p>
 <script>
 "use strict";
 var NS = "http://www.w3.org/2000/svg";
@@ -255,6 +256,7 @@ function render(j) {
   b.className = "s-" + j.verdict.state;
   b.textContent = t("s_" + j.verdict.state);
   b.appendChild(el("small", "", j.verdict.text + " | " + t("uptime", dur(j.uptime_s))));
+  document.getElementById("ver").textContent = "kodi-hilfer " + j.version;
   system(j.system);
   tunnel(j.tunnel, j.now);
   var cards = document.getElementById("cards"); cards.textContent = "";

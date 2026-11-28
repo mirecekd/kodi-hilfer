@@ -2,9 +2,12 @@
 FROM python:3.12-alpine
 # openssh-client is only used when SSH_HOST is set, stunnel when TLS_HOST is set (optional tunnels to the SOCKS server)
 RUN apk add --no-cache openssh-client stunnel
-COPY config.py relay.py pipe.py state.py stats.py sysinfo.py diskq.py socks5.py tunnel.py tunnel_tls.py page.html /
+COPY config.py relay.py pipe.py state.py stats.py sysinfo.py version.py diskq.py socks5.py tunnel.py tunnel_tls.py page.html /
 RUN mkdir /q && chown nobody /q
 ENV QDIR=/q
+# set by the release build (YYYYMMDD.X); a local build leaves it empty and version.py says "dev"
+ARG KODI_HILFER_VERSION=
+ENV KODI_HILFER_VERSION=$KODI_HILFER_VERSION
 VOLUME /q
 USER nobody
 EXPOSE 3128

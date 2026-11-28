@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import config
 import state
+import version
 from pipe import log, pipe
 from socks5 import open_via_socks
 
@@ -118,7 +119,8 @@ async def main(cfg):
         via = f"tls {cfg['tls_host']}"
     else:
         via = f"ssh {cfg['ssh_user']}@{cfg['ssh_host']}" if cfg["ssh_host"] else (cfg["socks"] or "no")
-    log(f"listening :{cfg['port']} buf={cfg['buf_mb']}MB(disk) lazy={cfg['lazy_mb']}MB/{cfg['lazy_sec']:g}s "
+    log(f"listening :{cfg['port']} version={version.get_version()} "
+        f"buf={cfg['buf_mb']}MB(disk) lazy={cfg['lazy_mb']}MB/{cfg['lazy_sec']:g}s "
         f"upstream={via} rate={rate} stats={'on' if cfg['stats'] else 'off'} "
         f"allow={[str(n) for n in ALLOW]}")
     if cfg["stats"]:

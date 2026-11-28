@@ -1,11 +1,13 @@
 # proxy/test_stats.py
 """Run: python3 test_stats.py (plain asserts, prints PASS)."""
 import json
+import os
 import time
 from collections import deque
 
 import state
 import stats
+import version
 
 MB = 1 << 20
 
@@ -113,6 +115,15 @@ assert len(s["recent"]) == 20
 reset()
 snap = stats.snapshot()
 assert snap["lang"] == "en" and snap["verdict"]["text"] == stats.TEXT_EN["no_playback"]
+
+# the snapshot reports the version; the env overrides the file constant
+os.environ.pop("KODI_HILFER_VERSION", None)
+assert stats.snapshot()["version"] == version.__version__
+os.environ["KODI_HILFER_VERSION"] = "20261128.99"
+assert stats.snapshot()["version"] == "20261128.99"
+os.environ["KODI_HILFER_VERSION"] = ""
+assert stats.snapshot()["version"] == version.__version__
+os.environ.pop("KODI_HILFER_VERSION")
 
 # routes and serialisation
 reset()
