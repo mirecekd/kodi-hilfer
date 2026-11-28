@@ -20,3 +20,9 @@ logs/
 
 # local notes
 memory-bank/
+
+# private word list for scripts/privacy_scan.py
+.private-words
+
+# local previews
+preview/
