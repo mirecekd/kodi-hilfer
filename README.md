@@ -57,7 +57,7 @@ docker run -d --name kodi-hilfer --restart unless-stopped \
   --env-file .env -e QDIR=/q \
   -v "$PWD/queue:/q" \
   -p 3128:3128 \
-  ghcr.io/OWNER/kodi-hilfer:latest
+  ghcr.io/mirecekd/kodi-hilfer:latest
 ```
 
 The container runs as user `nobody` (uid 65534), so the queue directory must be writable by it.
@@ -321,7 +321,7 @@ docker run -d --name kodi-hilfer --restart unless-stopped \
   -e TLS_KEY=/tls/client.key \
   -e TLS_CA=/tls/ca.crt \
   -p 3128:3128 \
-  ghcr.io/OWNER/kodi-hilfer:latest
+  ghcr.io/mirecekd/kodi-hilfer:latest
 ```
 
 `TLS_SOCKS=user:password` is optional; set it only when the SOCKS server behind the tunnel asks for a password. Leave `SOCKS` and `SSH_HOST` empty: only one of `SOCKS`, `SSH_HOST` and `TLS_HOST` can be set. The same variables can go into `.env`, and `docker-compose.yml` has matching commented lines. The Docker image contains `stunnel`; without Docker you need the `stunnel` command on the `PATH`.
