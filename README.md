@@ -46,7 +46,7 @@ You need Docker on a machine that is always on and that Kodi can reach, for exam
 
 ### docker run
 
-Prebuilt images for linux/amd64 and linux/arm64 are published to the GitHub container registry. Replace `OWNER` with the owner of this repository, or build the image yourself with `docker build -t kodi-hilfer ./proxy`.
+Prebuilt images for linux/amd64 and linux/arm64 are published to the GitHub container registry as `ghcr.io/mirecekd/kodi-hilfer`, or build the image yourself with `docker build -t kodi-hilfer ./proxy`.
 
 ```bash
 cp .env.example .env
