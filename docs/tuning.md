@@ -56,7 +56,7 @@ Queue files live on disk, so put `QDIR` on a volume with enough free space and, 
 
 - The tunnel replaces `SOCKS` and `SSH_HOST`: use `TLS_HOST` with a SOCKS server that listens on `127.0.0.1` of the cloud machine and a stunnel in front of it. Only one of the three can be set.
 - There is no password on the wire. `TLS_SOCKS` is only needed when the SOCKS server behind the tunnel asks for one.
-- Like the SSH tunnel it is encryption plus TCP inside TCP. Watch the CPU on `/stats` after you switch; the author has not measured the TLS variant yet.
+- Like the SSH tunnel it is encryption plus TCP inside TCP. Watch the CPU on `/stats` after you switch. Observation from the author's setup (yours will differ): at about 100 Mbit/s `stunnel` used roughly 4 to 10 percent of one core, the `ssh` client about 17 percent.
 - Certificates expire (2 years with `tools/make-tls-certs.sh`). Put the date in your calendar.
 - If new connections fail, look at the tunnel kind, state and the last `stunnel` error on `/stats`.
 

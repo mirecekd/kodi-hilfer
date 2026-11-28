@@ -1,9 +1,27 @@
 # Changelog
 
-Versions use the format `YYYYMMDD.X` (date plus a counter for that day). Each version lists
-changes under these categories: New, Changed, Fixed, Security, Breaking changes.
+Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
-## 20261127.5
+## [Unreleased]
+
+### New
+
+- GitHub Releases: every push to `main` that passes the tests gets the next free version as a git tag and a GitHub Release with generated notes (`Release` workflow, `scripts/release.py`). The image is pushed to `ghcr.io/mirecekd/kodi-hilfer` as `<version>` and `latest` for linux/amd64 and linux/arm64.
+- The running version is reported as the key `version` in `/stats.json` and in the footer of the stats page (image build arg `KODI_HILFER_VERSION`, fallback `proxy/version.py`).
+- `scripts/privacy_scan.py` with a pre-commit hook (`scripts/install-hooks.sh`) and a `privacy` job in CI that refuse private files, company words and key-like strings.
+
+### Changed
+
+- README restyled in the Copper layout (banner, badges, emoji sections, mermaid architecture diagram, support buttons); the tunnel sections are shorter where they repeated each other.
+- The old `docker.yml` workflow is replaced by `release.yml`; `tests.yml` can be called by it.
+
+## [20261128.2] - 2026-11-28
+
+### Changed
+
+- Release pipeline test builds (tags `20261128.1` and `20261128.2`).
+
+## [20261127.5] - 2026-11-27
 
 ### Changed
 
@@ -14,7 +32,7 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 
 - `proxy/test_ahead.py` covers the limit with a unit test and end to end runs (idle, stopped and steady readers) and fails when the limit is removed.
 
-## 20261127.4
+## [20261127.4] - 2026-11-27
 
 ### Changed
 
@@ -31,7 +49,7 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 - `tools/bench_relay.py`: a reproducible CPU benchmark of the data path (fast and slow client).
 - `proxy/test_diskq.py`: content, order and wake-up tests for the queue.
 
-## 20261127.3
+## [20261127.3] - 2026-11-27
 
 ### New
 
@@ -40,7 +58,7 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 - `TLS_HOST` cannot be combined with `SOCKS` or `SSH_HOST`.
 - The tunnel status on the stats page shows the kind of the tunnel (`ssh` or `tls`).
 
-## 20261127.2
+## [20261127.2] - 2026-11-27
 
 ### New
 
@@ -51,7 +69,7 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 - Host key checking is mandatory (a known_hosts file is required), there is no trust on first use.
 - `SSH_HOST` cannot be combined with `SOCKS`.
 
-## 20261127.1 - initial release
+## [20261127.1] - 2026-11-27
 
 ### New
 
@@ -67,20 +85,8 @@ changes under these categories: New, Changed, Fixed, Security, Breaking changes.
 - `monitor/`: constant-rate iperf3 plus ping stability monitor for the satellite line.
 - GitHub Actions: tests on pull requests, image build and push to ghcr.io on `main` and tags.
 
-### Changed
-
-- Nothing yet.
-
-### Fixed
-
-- Nothing yet.
-
 ### Security
 
 - Clients are limited to an allow list of networks (`ALLOW`).
 - Target ports can be restricted (`PORTS`).
 - HTTPS is tunnelled with CONNECT and is never decrypted.
-
-### Breaking changes
-
-- None.
