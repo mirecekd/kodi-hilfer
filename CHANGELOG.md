@@ -6,6 +6,7 @@ Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
 ### New
 
+- `DIRECT_HOSTS`: host names (`api.example.com`, `*.example.com`, `.example.com`) that connect straight from the proxy machine instead of through `SOCKS`, `SSH_HOST` or `TLS_HOST`. For a service that refuses the address of the cloud server (HTTP 429 from a datacentre range) while its download hosts stay in the tunnel. The stats page marks these connections with `[direct]`. `proxy/test_route.py` covers the matching (look-alike hosts do not match) and an end to end run.
 - GitHub Releases: every push to `main` that passes the tests gets the next free version as a git tag and a GitHub Release with generated notes (`Release` workflow, `scripts/release.py`). The image is pushed to `ghcr.io/mirecekd/kodi-hilfer` as `<version>` and `latest` for linux/amd64 and linux/arm64.
 - The running version is reported as the key `version` in `/stats.json` and in the footer of the stats page (image build arg `KODI_HILFER_VERSION`, fallback `proxy/version.py`).
 - `scripts/privacy_scan.py` with a pre-commit hook (`scripts/install-hooks.sh`) and a `privacy` job in CI that refuse private files, company words and key-like strings.

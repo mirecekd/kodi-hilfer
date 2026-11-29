@@ -162,6 +162,7 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--bind` | `BIND` | empty (all interfaces) | Listen address. |
 | `--allow` | `ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,127.0.0.1/32` | Comma separated client networks that may use the proxy. |
 | `--ports` | `PORTS` | `*` (all) | Allowed target ports, comma separated, or `*` for all. |
+| `--direct-hosts` | `DIRECT_HOSTS` | empty | Host names that connect straight from this machine instead of through `SOCKS`, `SSH_HOST` or `TLS_HOST`. Comma separated: `api.example.com` (exactly this host), `*.example.com` (sub-domains only) or `.example.com` (the domain and its sub-domains). See Tunnels. |
 | `--max-conn` | `MAX_CONN` | `64` | Maximum simultaneous connections. |
 | `--socks` | `SOCKS` | empty (direct) | `host:port` of an upstream SOCKS5 server. |
 | `--socks-user` | `SOCKS_USER` | empty | SOCKS5 user name. |
@@ -405,6 +406,18 @@ Limits:
 - Certificates expire. Write the expiry date (2 years after creation) into your calendar; an expired certificate stops the tunnel until you replace the files.
 - The server certificate is verified against `TLS_CA` and the host name or IP in `TLS_HOST`. If you connect to a different name than the one in the certificate, the handshake fails.
 - Like the SSH tunnel it is TCP inside TCP, and while the tunnel is down new connections fail until it is back. The stats page shows the tunnel kind, its state and the last `stunnel` error. Observations from the author's setup (yours will differ): at about 100 Mbit/s the `stunnel` process used roughly 4 to 10 percent of one core, against about 17 percent for the `ssh` client in the SSH mode, and the proxy process itself used 6 to 17 percent; on a small 2-core NAS the sum was about 27 percent of one core.
+
+### Hosts that skip the upstream
+
+A service may refuse the address of your cloud server (for example an API that answers HTTP 429 to datacentre ranges) while its download servers work fine, or even faster, through the upstream. List the host names that must connect straight from the proxy machine in `DIRECT_HOSTS`; everything else keeps going through the upstream:
+
+```sh
+DIRECT_HOSTS=api.example.com
+```
+
+Patterns are host names: `api.example.com` matches exactly that host, `*.example.com` matches sub-domains only, and `.example.com` matches the domain and its sub-domains. A look-alike such as `xapi.example.com` or `api.example.com.evil.net` does not match. HTTPS shows the proxy only the host name, so the decision is per host name and not per URL. The stats page marks such connections with `[direct]`.
+
+Observation from the author's setup (yours will differ): one hosting service answered its API with HTTP 429 from the cloud address on every request and with 200 from the home line, while its download servers delivered 150 Mbit/s and more through the cloud address and only 10 to 20 Mbit/s per connection directly. Routing just the API host directly and keeping the download hosts in the tunnel fixed both.
 
 ## 📡 Monitor
 

@@ -11,6 +11,7 @@ All settings are described in the [README](../README.md#configuration). This pag
 | Verdict "buffer_low" while playing a high-bitrate file | The queue is shallow compared with the bitrate | Increase `BUF_MB`, and raise `RATE_MBIT` if up is limited by it. |
 | Verdict "client" | Kodi reads slower than the proxy delivers | Not a network problem: check the Kodi device (Wi-Fi, CPU, decoding). Nothing to change in the proxy. |
 | Up speed never exceeds a round number such as 150 | `RATE_MBIT` limit | Raise `RATE_MBIT` or set it to 0 (unlimited). |
+| A service answers HTTP 429 or refuses connections only through the cloud upstream | It blocks datacentre addresses | Put its API host in `DIRECT_HOSTS` (for example `api.example.com`) so it connects from the home line, and keep its download hosts in the tunnel. |
 | Line is saturated, other devices suffer | Read-ahead is too aggressive | Lower `RATE_MBIT` (for example 50). |
 | `up` is far above `down` for a connection that nobody reads, RAM or line is wasted | Kodi opens extra connections (headers, index, seek probes) and leaves them idle | Keep `AHEAD_SEC` at its default (120): read-ahead then follows what the client really takes and an idle connection stays at `AHEAD_MIN_MB`. Set `AHEAD_SEC=0` only to get the old unlimited behaviour. |
 | Many short connections after a seek, wasted MB high | Seek probes pre-read data | Keep `LAZY=true`. Raise `LAZY_MB` or `LAZY_SEC` if probes still unlock read-ahead. |
