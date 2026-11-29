@@ -92,7 +92,7 @@ def _conn_view(c, now, lang):
         "up_mbit": round(up, 2), "down_mbit": round(down, 2), "queue_mb": round(c["queue"] / MB, 1),
         "fill_pct": round(fill, 1), "buffer_s": None if buffer_s is None else round(buffer_s, 1),
         "gaps": c["gaps"], "max_gap": c["max_gap"], "empty": c["empty"], "lazy": c["lazy"],
-        "state": state_name, "text": TEXTS[lang][state_name], "samples": spark,
+        "state": state_name, "text": TEXTS[lang][state_name], "samples": spark, "direct": bool(c.get("direct")),
         "gap_times": [e["t"] for e in list(state.events)
                       if e["kind"] == "GAP" and e["id"] == c["id"] and e["t"] >= since],
     }

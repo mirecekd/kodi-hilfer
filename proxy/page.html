@@ -180,7 +180,7 @@ function spark(c) {
 }
 function card(c) {
   var d = el("div", "card s-" + c.state);
-  d.appendChild(el("div", "host", "#" + c.id + " " + c.host));
+  d.appendChild(el("div", "host", "#" + c.id + " " + c.host + (c.direct ? " [direct]" : "")));
   d.appendChild(el("div", "dim", t("conn", c.client, Math.round(c.age_s), c.gaps, c.max_gap, c.empty)));
   var n = el("div", "nums");
   n.appendChild(num(t("up"), c.up_mbit.toFixed(1)));

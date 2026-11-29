@@ -16,6 +16,7 @@ SETTINGS = [
     ("allow", str, "192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,127.0.0.1/32",
      "comma separated client networks that may use the proxy"),
     ("ports", str, "*", "allowed target ports, comma separated, or * for all"),
+    ("direct_hosts", str, "", "comma separated host names that connect straight from here, not through SOCKS or a tunnel: api.example.com, *.example.com (sub-domains only) or .example.com (the domain and its sub-domains)"),
     ("max_conn", int, 64, "max simultaneous connections"),
     ("socks", str, "", "host:port of an upstream SOCKS5 server, empty = connect directly"),
     ("socks_user", str, "", "SOCKS5 user name"),
@@ -81,6 +82,7 @@ def load(argv=None, environ=None):
             raise SystemExit(f"bad value for {name.upper()}: {e}") from e
     out["ports"] = None if out["ports"].strip() == "*" else {int(p) for p in out["ports"].split(",") if p.strip()}
     out["allow"] = [n.strip() for n in out["allow"].split(",") if n.strip()]
+    out["direct_hosts"] = [p.strip().lower().rstrip(".") for p in out["direct_hosts"].split(",") if p.strip()]
     out["socks"] = out["socks"] or None
     if out["ssh_host"] and not (out["ssh_user"] and out["ssh_key"] and out["ssh_known_hosts"]):
         raise SystemExit("SSH_HOST needs SSH_USER, SSH_KEY and SSH_KNOWN_HOSTS")

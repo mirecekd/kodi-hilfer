@@ -11,6 +11,7 @@ import ipaddress
 from urllib.parse import urlsplit
 
 import config
+import route
 import state
 import version
 from pipe import log, pipe
@@ -73,7 +74,10 @@ async def handle(cr, cw):
             reject(peer, f"port {port} not allowed ({host})")
             cw.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
             return
-        if TUNNEL:
+        direct = route.is_direct(host, CFG["direct_hosts"])
+        if direct:   # listed in DIRECT_HOSTS: skip the SOCKS server or tunnel, connect from here
+            ur, uw = await asyncio.wait_for(asyncio.open_connection(host, int(port)), 10)
+        elif TUNNEL:
             ur, uw = await TUNNEL.open(host, int(port))
         elif CFG["socks"]:
             sh, _, sp = CFG["socks"].rpartition(":")
@@ -87,6 +91,7 @@ async def handle(cr, cw):
         seq += 1
         cid = seq
         rec = state.open_conn(cid, peer, host, int(port), CFG["buf_mb"] << 20)
+        rec["direct"] = direct
         await pipe(cid, cr, cw, ur, uw, f"#{cid} {peer}>{host}:{port}", rec, CFG)
     except (OSError, ValueError, TimeoutError, asyncio.IncompleteReadError) as e:  # TimeoutError is an OSError subclass on 3.11+, kept explicit
         log(peer, "error", repr(e))
