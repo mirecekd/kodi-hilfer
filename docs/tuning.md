@@ -16,7 +16,7 @@ All settings are described in the [README](../README.md#configuration). This pag
 | `up` is far above `down` for a connection that nobody reads, RAM or line is wasted | Kodi opens extra connections (headers, index, seek probes) and leaves them idle | Keep `AHEAD_SEC` at its default (120): read-ahead then follows what the client really takes and an idle connection stays at `AHEAD_MIN_MB`. Set `AHEAD_SEC=0` only to get the old unlimited behaviour. |
 | Many short connections after a seek, wasted MB high | Seek probes pre-read data | Keep `LAZY=true`. Raise `LAZY_MB` or `LAZY_SEC` if probes still unlock read-ahead. |
 | Playback starts slowly after the seek | Lazy start waits before reading ahead | Lower `LAZY_SEC` or `LAZY_MB`. |
-| New connections refused, REJECT events "proxy full" | `MAX_CONN` reached | Raise `MAX_CONN`, or find the client that opens many connections. |
+| New connections slow to open or refused, REJECT events "proxy full" | `MAX_CONN` reached and no slot freed within 10 s | Raise `MAX_CONN`, or find the client that opens many connections. |
 | REJECT events for your own device | Client not in `ALLOW` | Add its network to `ALLOW`. |
 | The SOCKS server must not be open to the internet | A public SOCKS port is scanned and can be abused | Bind the SOCKS server to `127.0.0.1` and set `SSH_HOST` (and the other `SSH_` settings) instead of `SOCKS`. Only the SSH port is then open. See [the SSH tunnel](../README.md#ssh-tunnel-to-the-socks-server). |
 | Your home IP changes, so a firewall rule for the SOCKS port keeps breaking | The firewall allows one fixed source address | Use the SSH tunnel: authentication is the key, so no source IP rule is needed. |

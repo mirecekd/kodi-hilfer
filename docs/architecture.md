@@ -19,7 +19,7 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 ## How a connection flows
 
 1. Kodi sends a proxy request: `CONNECT host:443` for HTTPS, or a plain `GET http://host/...` for HTTP. A plain `GET /stats` aimed at the proxy itself is answered with the stats page.
-2. The client IP must be inside one of the `ALLOW` networks and the target port must be allowed by `PORTS`. Otherwise the proxy answers 403, logs a REJECT and adds an event. More than `MAX_CONN` simultaneous connections are refused too.
+2. The client IP must be inside one of the `ALLOW` networks and the target port must be allowed by `PORTS`. Otherwise the proxy answers 403, logs a REJECT and adds an event. A connection over `MAX_CONN` waits up to 10 s for a free slot and is refused only if none frees up.
 3. The proxy opens the upstream connection: directly, through the SOCKS5 server from `SOCKS`, or through the SSH tunnel (see below), in both SOCKS cases with `SOCKS_USER` and `SOCKS_PASS`.
 4. For a CONNECT tunnel the proxy answers `200` and from then on only copies bytes. HTTPS content is never decrypted.
 5. Four small tasks then run for the connection:

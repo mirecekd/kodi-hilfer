@@ -163,7 +163,7 @@ Every setting is optional. The precedence is: built-in default, then environment
 | `--allow` | `ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,127.0.0.1/32` | Comma separated client networks that may use the proxy. |
 | `--ports` | `PORTS` | `*` (all) | Allowed target ports, comma separated, or `*` for all. |
 | `--direct-hosts` | `DIRECT_HOSTS` | empty | Host names that connect straight from this machine instead of through `SOCKS`, `SSH_HOST` or `TLS_HOST`. Comma separated: `api.example.com` (exactly this host), `*.example.com` (sub-domains only) or `.example.com` (the domain and its sub-domains). See Tunnels. |
-| `--max-conn` | `MAX_CONN` | `64` | Maximum simultaneous connections. |
+| `--max-conn` | `MAX_CONN` | `64` | Maximum simultaneous connections. A connection over the limit waits up to 10 s for a free slot and is closed if none frees up. |
 | `--socks` | `SOCKS` | empty (direct) | `host:port` of an upstream SOCKS5 server. |
 | `--socks-user` | `SOCKS_USER` | empty | SOCKS5 user name. |
 | `--socks-pass` | `SOCKS_PASS` | empty | SOCKS5 password. Use the env var or an env file; flags show up in `ps`. |

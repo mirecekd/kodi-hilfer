@@ -15,6 +15,8 @@ Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
 - README restyled in the Copper layout (banner, badges, emoji sections, mermaid architecture diagram, support buttons); the tunnel sections are shorter where they repeated each other.
 - The old `docker.yml` workflow is replaced by `release.yml`; `tests.yml` can be called by it.
+- A connection over `MAX_CONN` now waits up to 10 s for a free slot instead of being closed at once, so a burst of add-on searches no longer fails.
+- Error lines and `ERROR` events name the target (`host:port`).
 
 ## [20261128.2] - 2026-11-28
 

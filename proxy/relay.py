@@ -21,7 +21,8 @@ CFG = {}      # set once by main() from config.load()
 ALLOW = []    # ip_network objects made from CFG["allow"]
 TUNNEL = None  # tunnel.Tunnel when SSH_HOST or TLS_HOST is set
 CHUNK = 262144   # keep in step with diskq.CHUNK
-active = 0
+SLOT_WAIT = 10   # seconds a connection over MAX_CONN waits for a free slot (bursts of add-on searches)
+SLOTS = asyncio.Semaphore(64)   # main() sizes it to MAX_CONN
 seq = 0
 
 
@@ -43,19 +44,21 @@ async def serve_stats(cw, path):
 
 
 async def handle(cr, cw):
-    global active, seq
+    global seq
     peer = cw.get_extra_info("peername")[0]
-    if active >= CFG["max_conn"]:
-        reject(peer, f"proxy full ({active}/{CFG['max_conn']} connections)")
-        cw.close()
-        return
     if not any(ipaddress.ip_address(peer) in n for n in ALLOW):
         reject(peer, "client not in ALLOW")
         cw.close()
         return
-    active += 1
+    try:
+        await asyncio.wait_for(SLOTS.acquire(), SLOT_WAIT)
+    except TimeoutError:
+        reject(peer, f"proxy full ({CFG['max_conn']} connections, no free slot in {SLOT_WAIT} s)")
+        cw.close()
+        return
     uw = None
     cid = None
+    dest = ""   # " (host:port)" for the error line, once the request is parsed
     try:
         try:
             head = await asyncio.wait_for(cr.readuntil(b"\r\n\r\n"), 10)
@@ -70,6 +73,7 @@ async def handle(cr, cw):
         else:  # shortcut: plain http forwards only the first request of a connection, fine for Kodi
             u = urlsplit(target)
             host, port = u.hostname, u.port or 80
+        dest = f" ({host}:{port})"
         if CFG["ports"] is not None and int(port) not in CFG["ports"]:
             reject(peer, f"port {port} not allowed ({host})")
             cw.write(b"HTTP/1.1 403 Forbidden\r\n\r\n")
@@ -94,10 +98,10 @@ async def handle(cr, cw):
         rec["direct"] = direct
         await pipe(cid, cr, cw, ur, uw, f"#{cid} {peer}>{host}:{port}", rec, CFG)
     except (OSError, ValueError, TimeoutError, asyncio.IncompleteReadError) as e:  # TimeoutError is an OSError subclass on 3.11+, kept explicit
-        log(peer, "error", repr(e))
-        state.event(cid or 0, "ERROR", repr(e)[:120])
+        log(peer, "error", repr(e) + dest)
+        state.event(cid or 0, "ERROR", (repr(e) + dest)[:120])
     finally:
-        active -= 1
+        SLOTS.release()
         if cid:
             state.close_conn(cid)
         cw.close()
@@ -106,8 +110,9 @@ async def handle(cr, cw):
 
 
 async def main(cfg):
-    global CFG, ALLOW, TUNNEL
+    global CFG, ALLOW, TUNNEL, SLOTS
     CFG = cfg
+    SLOTS = asyncio.Semaphore(cfg["max_conn"])
     try:
         ALLOW = [ipaddress.ip_network(n) for n in cfg["allow"]]
     except ValueError as e:

@@ -79,6 +79,23 @@ async def main():
         for s, _ in held:
             s.close()
     assert got == b"" and "proxy full" in log["text"], "full proxy reject not logged"
+
+    # 4) proxy full, then a slot frees up: the waiting connection is served
+    with relay(PORTS="*", MAX_CONN="1") as log:
+        held, _ = await loop.run_in_executor(None, connect, UP)
+        waiting = loop.run_in_executor(None, connect, UP)
+        await asyncio.sleep(1)
+        assert not waiting.done(), "connection over the limit did not wait"
+        held.close()
+        s, first = await asyncio.wait_for(waiting, 5)
+        s.close()
+    assert b"200" in first and "proxy full" not in log["text"], "freed slot not given to the waiting one"
+
+    # 5) a failed connect names the target in the error line (nothing listens on UP + 1)
+    with relay(PORTS="*") as log:
+        s, _ = await loop.run_in_executor(None, connect, UP + 1)
+        s.close()
+    assert f"(127.0.0.1:{UP + 1})" in log["text"], "error line does not name the target"
     print("PASS")
 
 
