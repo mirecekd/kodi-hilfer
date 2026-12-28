@@ -1,7 +1,7 @@
 # proxy/sysinfo.py
 """Process and host load for the stats page. run() samples /proc once a second; view() is the
 JSON block `system` of /stats.json. Inside a container started with --network host, /proc/stat,
-/proc/meminfo and loadavg show the whole NAS, /proc/self shows only this proxy.
+/proc/meminfo and loadavg show the whole proxy host, /proc/self shows only this proxy.
 """
 import asyncio
 import os

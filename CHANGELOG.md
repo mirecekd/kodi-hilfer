@@ -4,6 +4,19 @@ Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
 ## [Unreleased]
 
+### Changed
+
+- The stats page says "proxy host" instead of "NAS" for the CPU and memory of the machine the proxy runs on (graph legend and tiles, English and Czech).
+
+## [20261228.1] - 2026-12-28
+
+### Changed
+
+- A connection over `MAX_CONN` now waits up to 10 s for a free slot instead of being closed at once, so a burst of add-on searches no longer fails.
+- Error lines and `ERROR` events name the target (`host:port`).
+
+## [20261129.1] - 2026-11-29
+
 ### New
 
 - `DIRECT_HOSTS`: host names (`api.example.com`, `*.example.com`, `.example.com`) that connect straight from the proxy machine instead of through `SOCKS`, `SSH_HOST` or `TLS_HOST`. For a service that refuses the address of the cloud server (HTTP 429 from a datacentre range) while its download hosts stay in the tunnel. The stats page marks these connections with `[direct]`. `proxy/test_route.py` covers the matching (look-alike hosts do not match) and an end to end run.
@@ -15,8 +28,6 @@ Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
 - README restyled in the Copper layout (banner, badges, emoji sections, mermaid architecture diagram, support buttons); the tunnel sections are shorter where they repeated each other.
 - The old `docker.yml` workflow is replaced by `release.yml`; `tests.yml` can be called by it.
-- A connection over `MAX_CONN` now waits up to 10 s for a free slot instead of being closed at once, so a burst of add-on searches no longer fails.
-- Error lines and `ERROR` events name the target (`host:port`).
 
 ## [20261128.2] - 2026-11-28
 
