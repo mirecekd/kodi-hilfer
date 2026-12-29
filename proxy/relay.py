@@ -11,6 +11,7 @@ import ipaddress
 from urllib.parse import urlsplit
 
 import config
+import names
 import route
 import state
 import version
@@ -96,6 +97,11 @@ async def handle(cr, cw):
         cid = seq
         rec = state.open_conn(cid, peer, host, int(port), CFG["buf_mb"] << 20)
         rec["direct"] = direct
+        rec["scheme"] = "http" if method != "CONNECT" or int(port) == 80 else "https"
+        if method != "CONNECT":
+            rec["name"] = names.file_name(target)
+        else:
+            rec["name"] = names.lookup(peer, host) if rec["scheme"] == "https" else ""
         await pipe(cid, cr, cw, ur, uw, f"#{cid} {peer}>{host}:{port}", rec, CFG)
     except (OSError, ValueError, TimeoutError, asyncio.IncompleteReadError) as e:  # TimeoutError is an OSError subclass on 3.11+, kept explicit
         log(peer, "error", repr(e) + dest)

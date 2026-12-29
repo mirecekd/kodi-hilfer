@@ -4,6 +4,12 @@ Versions are `YYYYMMDD.X` (build day and the counter of that day).
 
 ## [Unreleased]
 
+### New
+
+- Each connection card on the stats page shows `http` or `https` and, when known, the played file name (`scheme` and `name` in `/stats.json`). The name is visible only for plain http, or carried over from an http redirect to an https connection to the same CDN domain; other query parameters such as tokens are never kept. `proxy/test_names.py` covers it.
+
+## [20261228.2] - 2026-12-28
+
 ### Changed
 
 - The stats page says "proxy host" instead of "NAS" for the CPU and memory of the machine the proxy runs on (graph legend and tiles, English and Czech).

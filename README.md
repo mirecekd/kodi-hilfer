@@ -206,6 +206,7 @@ Open `http://<proxy-host>:3128/stats` (the page) or `/stats.json` (the same data
 
 - an overall verdict: source problem, client problem, buffer low or ok;
 - per connection: speed from upstream and to Kodi, queue fill, seconds of buffered video, graphs of the last two minutes, and markers for upstream gaps;
+- per connection: `http` or `https` and, when known, the played file name (visible only for plain http, or carried over from an http redirect to an https connection to the same CDN domain);
 - CPU and memory of the proxy process and of the host;
 - the state of the tunnel, if one is configured;
 - recently closed connections (very short ones are marked, they are Kodi seek probes) and an event list (OPEN, CLOSE, GAP, EMPTY, REJECT, ERROR);

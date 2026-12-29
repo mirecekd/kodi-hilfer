@@ -6,6 +6,8 @@ Connection record (dict), kept in `conns` while open and copied to `closed` afte
   client    str       client IP
   host      str       target host name
   port      int
+  scheme    str       "http" or "https" (CONNECT to another port than 80)
+  name      str       played file name when known, else "" (see names.py)
   t0, t1    float     epoch seconds, t1 is None while open
   up        int       bytes read from upstream so far
   down      int       bytes delivered to the client so far

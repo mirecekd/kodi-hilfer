@@ -10,6 +10,7 @@ All settings come from the cfg dict made by config.load().
 import asyncio
 import time
 
+import names
 import state
 from diskq import CHUNK, HEAD, Budget, DiskQueue
 
@@ -91,6 +92,8 @@ async def pipe(cid, cr, cw, ur, uw, tag, rec, cfg):
                     state.event(cid, "GAP", f"{gap:.1f} s, queue {q.size() >> 20} MB")
                 if not d:
                     return
+                if not rec["up"] and rec.get("name") and rec["scheme"] == "http":
+                    names.remember(rec["client"], rec["name"], d)   # before the client sees the redirect
                 rec["up"] += len(d)
                 await q.put(d)
                 if rec["lazy"] or rate <= 0:

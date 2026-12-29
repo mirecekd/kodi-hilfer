@@ -13,6 +13,7 @@ This page explains how one connection flows through kodi-hilfer and how the verd
 | `tunnel.py` | Starts and supervises the child process of the optional tunnel: `ssh` (SSH tunnel) or `stunnel` (mutual-TLS tunnel). |
 | `state.py` | Live state shared with the stats page (open and closed connections, events). |
 | `stats.py`, `page.html` | Verdict logic, `/stats.json` and the HTML page. |
+| `names.py` | File name shown on the stats page: visible only for plain http, or carried over from an http redirect to an https connection to the same CDN domain. |
 | `sysinfo.py` | CPU and memory sampling of the proxy and the host. |
 | `config.py` | All settings (flag, environment variable, default). |
 

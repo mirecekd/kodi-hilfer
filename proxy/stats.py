@@ -89,6 +89,7 @@ def _conn_view(c, now, lang):
     since = spark[0][0] if spark else now
     return {
         "id": c["id"], "client": c["client"], "host": c["host"], "age_s": round(now - c["t0"], 1),
+        "scheme": c.get("scheme", ""), "name": c.get("name", ""),
         "up_mbit": round(up, 2), "down_mbit": round(down, 2), "queue_mb": round(c["queue"] / MB, 1),
         "fill_pct": round(fill, 1), "buffer_s": None if buffer_s is None else round(buffer_s, 1),
         "gaps": c["gaps"], "max_gap": c["max_gap"], "empty": c["empty"], "lazy": c["lazy"],
